@@ -654,10 +654,12 @@ def test_scenarios_apptest_presets_warning_and_spillover():
     assert metric_map["Scenario 8-Week Night Margin"] == "-₹714,893.05"
     assert all("untested load" not in w.value.lower() for w in at.warning)
 
-    # Spillover copy checks
+    # Spillover copy checks and column rename check
     all_captions = " ".join(c.value.lower() for c in at.caption)
     assert "no detectable effect" in all_captions
     assert "before/after comparison, not proof" in all_captions
+    assert "above **100%**" in all_captions
+    assert "Demand needed to break even (% of current)" in at.dataframe[0].value.columns
 
     # Click Proposal -> warns about untested load in Gurugram and Hyderabad
     prop_btn = next(b for b in at.button if b.label == "Proposal")

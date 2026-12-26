@@ -733,13 +733,14 @@ def render_scenarios(static: dict) -> None:
                 "Orders / Store-night": ord_str,
                 "8w Margin": _fmt_inr(r["margin"]),
                 "Change from Today": _fmt_inr(r["change_from_today"]),
-                "Min Retention to Break Even": ret_str,
+                "Demand needed to break even (% of current)": ret_str,
             }
         )
     st.dataframe(pd.DataFrame(tbl_rows), use_container_width=True, hide_index=True)
     st.caption(
         "Formula per city: `margin = retained_share × (variable_contribution − extra_rider_cost × current_night_orders) − 56 × 2300 × stores_kept`. "
-        "With 0 stores, margin is ₹0.00. Contribution margin is **not** net profit."
+        "With 0 stores, margin is ₹0.00. Values above **100%** in *Demand needed to break even (% of current)* mean the city needs more demand than it has now. "
+        "Contribution margin is **not** net profit."
     )
 
     # ------------------------------------------------------------------
