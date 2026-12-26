@@ -265,3 +265,47 @@ def test_app_load_kpis():
         "night_cm_per_order": -24.36,
         "lift_pct": 14.85,
     }
+
+
+# ---------------------------------------------------------------------------
+# Phase 3 gates (computed directly from economics.py / app_data/)
+# ---------------------------------------------------------------------------
+
+
+def test_phase3_economics_gates():
+    import sys
+
+    sys.path.insert(0, str(PROJECT_ROOT))
+    import economics
+
+    econ = economics.compute_economics()
+
+    assert econ["night_orders"] == 29_343
+    assert econ["total_store_nights"] == 896
+    assert econ["total_night_fixed_cost_inr"] == 2_060_800.0
+    assert abs(econ["night_variable_contribution_inr"] - 1_345_906.95) < 0.01
+    assert abs(econ["night_total_margin_inr"] - (-714_893.05)) < 0.01
+
+    # Break-even ~50 orders/store-night vs 32.75 actual
+    assert round(econ["break_even_orders_per_store_night"], 2) == 50.14
+    assert econ["actual_orders_per_store_night"] == 32.75
+
+    # All 16 night-enabled stores lose money
+    assert len(econ["stores"]) == 16
+    assert all(s["total_margin"] < 0 for s in econ["stores"])
+    assert econ["stores"][0]["store_id"] == "SBEN01"
+    assert round(econ["stores"][0]["total_margin"]) == -6_753
+    assert econ["stores"][-1]["store_id"] == "SGUR00"
+    assert round(econ["stores"][-1]["total_margin"]) == -70_873
+
+    # Refund sensitivity matches PLAN.md section 3
+    sens = {r["period"]: r for r in econ["refund_sensitivity"]}
+    assert sens["Night"]["cm_with_refunds_subtracted"] == -24.36
+    assert sens["Night"]["cm_literal_no_refunds"] == -21.52
+    assert sens["Day"]["cm_with_refunds_subtracted"] == 94.88
+    assert sens["Day"]["cm_literal_no_refunds"] == 97.17
+
+    # Waived fees and day order check from PLAN.md section 2
+    assert abs(econ["waived_fees_per_night_order_inr"] - 13.42) < 0.01
+    assert round(econ["day_orders_pre_post"]["pre_launch_weekly_avg"]) == 17_907
+    assert round(econ["day_orders_pre_post"]["post_launch_weekly_avg"]) == 18_048
