@@ -1,0 +1,14 @@
+# AI Usage Log
+
+Chronological log of AI-assisted work, verification steps, and any issues encountered.
+
+## Phase 1 — Repo Setup & Data Quality (2026-12-26)
+
+- **Asked:** Set up `c:\Users\admin\Desktop\zippto\` as the git root, move `PLAN.md` and `sql/` there, configure `.gitignore` to exclude raw data, create a Python 3.12 `.venv` with `duckdb` and `pytest`, run `sql/clean.sql` unchanged, write `outputs/data_quality.md`, add `tests/test_numbers.py` computing every gate from the data, and inspect `git status` before committing.
+- **Returned:** Created `.gitignore`, `requirements.txt` (`duckdb==2.0.1`, `pytest==9.2.0`), `outputs/data_quality.md`, `tests/test_numbers.py`, `README.md`, and this `AI_LOG.md`.
+- **Checks / Issues seen:**
+  - Default `python` on PATH pointed to the Windows Store alias (`os error 1920`). Used Python 3.14.7's `uv` module to create `.venv` with the already-installed CPython `3.12.15`.
+  - First `uv pip install` failed inside the sandbox due to no network access (DNS error to `pypi.org`); reran only that install step with network access.
+  - Inline PowerShell `python -c` audit snippet hit a PowerShell quoting parser error on single quotes inside escaped double quotes; switched to a standalone audit script in the conversation scratch directory.
+  - Confirmed trap from `PLAN.md`: refund timestamps extend to `2026-11-23 05:03:47` IST while the last delivered non-test order is `2026-11-22 23:59:33` IST, so basing `store_nights` on delivered orders correctly gives `896` store-nights.
+  - Confirmed duplicate trap: `1,547` of the `3,702` duplicated order IDs have mixed `source_system` values.

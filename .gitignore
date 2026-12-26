@@ -1,0 +1,7 @@
+1797833337810-zippto_night_owl_v1.1/
+zippto_plan_and_sql/
+*.zip
+*.duckdb
+.venv/
+__pycache__/
+.env
