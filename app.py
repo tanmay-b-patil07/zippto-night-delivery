@@ -119,6 +119,7 @@ PAGE_ACTIVE_FILTERS = {
     "Economics": {"city", "store", "week", "period", "hour", "group"},
     "Customers": {"city", "store", "week", "period", "hour", "group"},
     "Experiment": {"city"},
+    "Scenarios": set(),
     "Data Quality": set(),
 }
 
@@ -128,7 +129,7 @@ def render_sidebar(meta: dict) -> tuple[str, dict]:
     st.sidebar.title("Zippto Night Owl")
     page = st.sidebar.radio(
         "Page",
-        ["Overview", "Economics", "Customers", "Experiment", "Data Quality"],
+        ["Overview", "Economics", "Customers", "Experiment", "Scenarios", "Data Quality"],
     )
     active = PAGE_ACTIVE_FILTERS[page]
     st.sidebar.markdown("---")
@@ -628,6 +629,149 @@ def render_experiment(filters: dict, static: dict) -> None:
     _cm_disclaimer()
 
 
+def _init_scenario_state() -> None:
+    defaults = {
+        "sc_Bengaluru": 4,
+        "sc_Mumbai": 4,
+        "sc_Gurugram": 4,
+        "sc_Hyderabad": 4,
+        "sc_retained": 100,
+        "sc_extra_rider": 0,
+    }
+    for k, v in defaults.items():
+        if k not in st.session_state:
+            st.session_state[k] = v
+
+
+def _apply_scenario_preset(preset: str) -> None:
+    if preset == "Proposal":
+        st.session_state["sc_Bengaluru"] = 3
+        st.session_state["sc_Mumbai"] = 3
+        st.session_state["sc_Gurugram"] = 1
+        st.session_state["sc_Hyderabad"] = 1
+    else:  # Today / Reset
+        st.session_state["sc_Bengaluru"] = 4
+        st.session_state["sc_Mumbai"] = 4
+        st.session_state["sc_Gurugram"] = 4
+        st.session_state["sc_Hyderabad"] = 4
+        st.session_state["sc_retained"] = 100
+        st.session_state["sc_extra_rider"] = 0
+
+
+def render_scenarios(static: dict) -> None:
+    st.title("Scenarios")
+    st.info(
+        "**These are scenarios, not forecasts.** The model has **no capacity or delivery-time limits**, "
+        "so it always favours fewer stores. Sidebar filters do not apply to this page."
+    )
+    _init_scenario_state()
+
+    econ_static = static["economics"]
+    exp_static = static["experiment"]
+
+    # ------------------------------------------------------------------
+    # 1. Store consolidation simulator
+    # ------------------------------------------------------------------
+    st.subheader("1. Store Consolidation Simulator (8-week Post-Launch Window)")
+
+    b1, b2, b3, _ = st.columns([1, 1, 1, 3])
+    b1.button("Today", on_click=_apply_scenario_preset, args=("Today",), use_container_width=True)
+    b2.button("Proposal", on_click=_apply_scenario_preset, args=("Proposal",), use_container_width=True)
+    b3.button("Reset", on_click=_apply_scenario_preset, args=("Reset",), use_container_width=True)
+
+    c1, c2, c3, c4 = st.columns(4)
+    s_ben = c1.slider("Bengaluru stores kept", 0, 4, key="sc_Bengaluru")
+    s_mum = c2.slider("Mumbai stores kept", 0, 4, key="sc_Mumbai")
+    s_gur = c3.slider("Gurugram stores kept", 0, 4, key="sc_Gurugram")
+    s_hyd = c4.slider("Hyderabad stores kept", 0, 4, key="sc_Hyderabad")
+
+    p1, p2 = st.columns(2)
+    retained_pct = p1.slider("Demand retained (%)", 50, 100, key="sc_retained")
+    extra_rider = p2.slider("Extra rider cost per order (₹)", 0, 20, key="sc_extra_rider")
+
+    sim = dd.simulate_consolidation(
+        econ_static,
+        stores_kept={
+            "Bengaluru": s_ben,
+            "Mumbai": s_mum,
+            "Gurugram": s_gur,
+            "Hyderabad": s_hyd,
+        },
+        demand_retained_pct=retained_pct,
+        extra_rider_cost=extra_rider,
+    )
+
+    if sim["untested_cities"]:
+        st.warning(
+            f"**Untested load** (not capacity): average orders per store-night exceed "
+            f"**{sim['max_observed_load']}** (the highest observed for any store on a single night) in: "
+            + ", ".join(sim["untested_cities"])
+            + ". Whether one store can sustain this load without hurting delivery times is **untested**."
+        )
+
+    m1, m2, m3 = st.columns(3)
+    m1.metric("Scenario 8-Week Night Margin", _fmt_inr(sim["total_scenario_margin"]))
+    m2.metric("Change vs Today", _fmt_inr(sim["total_change_from_today"]))
+    m3.metric("Avg Orders / Store-night", f"{sim['total_orders_per_store_night']:.2f}")
+
+    tbl_rows = []
+    for r in sim["rows"]:
+        if r["stores_kept"] == 0:
+            ord_str = "—"
+            ret_str = "— (0 stores)"
+        else:
+            ord_str = f"{r['orders_per_store_night']:.2f}" + (" (untested load)" if r["untested_load"] else "")
+            ret_str = (
+                f"{r['min_retention_needed_pct']:.1f}%"
+                if r["min_retention_needed_pct"] is not None
+                else "Unreachable"
+            )
+        tbl_rows.append(
+            {
+                "City": r["city"],
+                "Stores Kept": r["stores_kept"],
+                "Orders / Store-night": ord_str,
+                "8w Margin": _fmt_inr(r["margin"]),
+                "Change from Today": _fmt_inr(r["change_from_today"]),
+                "Min Retention to Break Even": ret_str,
+            }
+        )
+    st.dataframe(pd.DataFrame(tbl_rows), use_container_width=True, hide_index=True)
+    st.caption(
+        "Formula per city: `margin = retained_share × (variable_contribution − extra_rider_cost × current_night_orders) − 56 × 2300 × stores_kept`. "
+        "With 0 stores, margin is ₹0.00. Contribution margin is **not** net profit."
+    )
+
+    # ------------------------------------------------------------------
+    # 2. Day-order spillover card
+    # ------------------------------------------------------------------
+    st.markdown("---")
+    st.subheader("2. Day-Order Spillover Card")
+    day_exp = exp_static["metrics"]["day_orders_per_user"]
+    sp1, sp2, sp3, sp4 = st.columns(4)
+    sp1.metric("Free Delivery (day orders / user)", f"{day_exp['free_mean']:.4f}")
+    sp2.metric("Control (day orders / user)", f"{day_exp['control_mean']:.4f}")
+    sp3.metric("Difference (free − control)", f"{day_exp['diff']:+.4f}")
+    sp4.metric("p-value (Welch)", f"{day_exp['p_value']:.4f}")
+    st.caption(
+        f"95% CI: **`[{day_exp['ci_low']:+.4f}, {day_exp['ci_high']:+.4f}]`** across all 42,000 assigned users — "
+        "**no detectable effect** of free night delivery on day orders."
+    )
+
+    pre_post = econ_static["day_orders_pre_post"]
+    st.markdown("**Weekly Day Orders — Pre-Launch vs Post-Launch (Before/After Comparison, Not Proof)**")
+    pp1, pp2, pp3 = st.columns(3)
+    pp1.metric("Pre-launch avg / week (W1–W8)", f"{pre_post['pre_launch_weekly_avg']:,.2f}")
+    pp2.metric("Post-launch avg / week (W9–W16)", f"{pre_post['post_launch_weekly_avg']:,.2f}")
+    pp3.metric(
+        "Before/After Change",
+        f"{pre_post['post_launch_weekly_avg'] - pre_post['pre_launch_weekly_avg']:+.2f}",
+    )
+    st.caption(
+        "This is a descriptive **before/after comparison, not proof** of causality (seasonality or other trends could also move day orders)."
+    )
+
+
 def render_data_quality(static: dict) -> None:
     st.title("Data Quality & Definitions")
     st.markdown(static["data_quality_md"])
@@ -648,6 +792,8 @@ def main() -> None:
         render_customers(filters)
     elif page == "Experiment":
         render_experiment(filters, static)
+    elif page == "Scenarios":
+        render_scenarios(static)
     elif page == "Data Quality":
         render_data_quality(static)
 

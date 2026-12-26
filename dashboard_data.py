@@ -503,3 +503,86 @@ def load_static_outputs() -> dict:
         "data_quality_md": (OUTPUTS_DIR / "data_quality.md").read_text(encoding="utf-8"),
         "answers_md": (OUTPUTS_DIR / "answers.md").read_text(encoding="utf-8"),
     }
+
+
+MAX_OBSERVED_STORE_NIGHT_LOAD = 66
+NIGHTS_POST_LAUNCH = 56
+FIXED_COST_PER_STORE_NIGHT = 2300.0
+
+
+def simulate_consolidation(
+    econ_static: dict,
+    stores_kept: dict[str, int],
+    demand_retained_pct: float = 100.0,
+    extra_rider_cost: float = 0.0,
+) -> dict:
+    """Compute store-consolidation scenario table by city (scenarios, not forecasts)."""
+    retained = float(demand_retained_pct) / 100.0
+    extra = float(extra_rider_cost)
+
+    city_order = ["Bengaluru", "Mumbai", "Gurugram", "Hyderabad"]
+    by_city_night = {
+        r["city"]: r for r in econ_static["by_city"] if r["is_night"]
+    }
+
+    rows = []
+    untested_cities = []
+    total_today = 0.0
+    total_scenario = 0.0
+    total_orders = 0.0
+    total_store_nights = 0
+
+    for city in city_order:
+        base = by_city_night[city]
+        k = int(stores_kept.get(city, 4))
+        cur_orders = float(base["orders"])
+        var_c = float(base["variable_contribution"])
+        today_margin = float(base["total_margin"])
+        total_today += today_margin
+
+        if k <= 0:
+            margin = 0.0
+            ord_per_sn = 0.0
+            min_ret_pct = None
+            untested = False
+            sc_orders = 0.0
+            sc_sn = 0
+        else:
+            sc_orders = retained * cur_orders
+            sc_sn = NIGHTS_POST_LAUNCH * k
+            adj_var_c = var_c - extra * cur_orders
+            fixed = sc_sn * FIXED_COST_PER_STORE_NIGHT
+            margin = retained * adj_var_c - fixed
+            ord_per_sn = sc_orders / sc_sn
+            min_ret_pct = (fixed / adj_var_c) * 100.0 if adj_var_c > 0 else None
+            untested = ord_per_sn > MAX_OBSERVED_STORE_NIGHT_LOAD
+            if untested:
+                untested_cities.append(f"{city} ({ord_per_sn:.2f})")
+
+        total_scenario += margin
+        total_orders += sc_orders
+        total_store_nights += sc_sn
+
+        rows.append(
+            {
+                "city": city,
+                "stores_kept": k,
+                "orders_per_store_night": round(ord_per_sn, 2) if k > 0 else 0.0,
+                "margin": round(margin, 2),
+                "change_from_today": round(margin - today_margin, 2),
+                "min_retention_needed_pct": round(min_ret_pct, 2) if min_ret_pct is not None else None,
+                "untested_load": untested,
+            }
+        )
+
+    return {
+        "rows": rows,
+        "total_today_margin": round(total_today, 2),
+        "total_scenario_margin": round(total_scenario, 2),
+        "total_change_from_today": round(total_scenario - total_today, 2),
+        "total_orders_per_store_night": round(total_orders / total_store_nights, 2)
+        if total_store_nights > 0
+        else 0.0,
+        "untested_cities": untested_cities,
+        "max_observed_load": MAX_OBSERVED_STORE_NIGHT_LOAD,
+    }

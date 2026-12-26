@@ -589,3 +589,89 @@ def test_store_values_match_between_report_and_dashboard():
         assert r["break_even_orders_per_store_night"] == row["break_even_per_night"]
         assert r["total_margin"] == row["total_margin"]
         assert r["cm_per_order"] == row["cm_per_order"]
+
+
+# ---------------------------------------------------------------------------
+# Scenarios page tests (simulator math + Streamlit AppTest)
+# ---------------------------------------------------------------------------
+
+
+def test_scenarios_consolidation_math():
+    import json
+    import sys
+
+    sys.path.insert(0, str(PROJECT_ROOT))
+    import dashboard_data as dd
+
+    econ = json.loads((PROJECT_ROOT / "outputs" / "economics.json").read_text(encoding="utf-8"))
+
+    # Today (4 each, 100%, Rs 0) reproduces total night margin -714,893.05
+    today = dd.simulate_consolidation(
+        econ,
+        {"Bengaluru": 4, "Mumbai": 4, "Gurugram": 4, "Hyderabad": 4},
+        demand_retained_pct=100,
+        extra_rider_cost=0,
+    )
+    assert today["total_scenario_margin"] == -714_893.05
+    assert today["total_change_from_today"] == 0.0
+    assert today["untested_cities"] == []
+
+    # 0 stores kept gives exactly 0 margin
+    closed = dd.simulate_consolidation(
+        econ,
+        {"Bengaluru": 0, "Mumbai": 0, "Gurugram": 0, "Hyderabad": 0},
+        demand_retained_pct=100,
+        extra_rider_cost=0,
+    )
+    assert closed["total_scenario_margin"] == 0.0
+    assert all(r["margin"] == 0.0 for r in closed["rows"])
+    assert closed["total_change_from_today"] == 714_893.05
+
+    # Proposal preset (3, 3, 1, 1) flags Gurugram and Hyderabad as untested load (>66)
+    prop = dd.simulate_consolidation(
+        econ,
+        {"Bengaluru": 3, "Mumbai": 3, "Gurugram": 1, "Hyderabad": 1},
+        demand_retained_pct=100,
+        extra_rider_cost=0,
+    )
+    untested_names = [u.split()[0] for u in prop["untested_cities"]]
+    assert untested_names == ["Gurugram", "Hyderabad"]
+
+
+def test_scenarios_apptest_presets_warning_and_spillover():
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_file(str(PROJECT_ROOT / "app.py"), default_timeout=30)
+    at.run()
+    assert not at.exception
+
+    page_radio = next(r for r in at.sidebar.radio if r.label == "Page")
+    page_radio.set_value("Scenarios").run()
+    assert not at.exception
+
+    # Default (Today) shows -₹714,893.05 and no untested load warning
+    metric_map = {m.label: m.value for m in at.metric}
+    assert metric_map["Scenario 8-Week Night Margin"] == "-₹714,893.05"
+    assert all("untested load" not in w.value.lower() for w in at.warning)
+
+    # Spillover copy checks
+    all_captions = " ".join(c.value.lower() for c in at.caption)
+    assert "no detectable effect" in all_captions
+    assert "before/after comparison, not proof" in all_captions
+
+    # Click Proposal -> warns about untested load in Gurugram and Hyderabad
+    prop_btn = next(b for b in at.button if b.label == "Proposal")
+    prop_btn.click().run()
+    assert not at.exception
+    warn_text = " ".join(w.value for w in at.warning)
+    assert "Untested load" in warn_text
+    assert "Gurugram" in warn_text
+    assert "Hyderabad" in warn_text
+
+    # Click Reset -> back to Today defaults, no untested load warning
+    reset_btn = next(b for b in at.button if b.label == "Reset")
+    reset_btn.click().run()
+    assert not at.exception
+    metric_map_after = {m.label: m.value for m in at.metric}
+    assert metric_map_after["Scenario 8-Week Night Margin"] == "-₹714,893.05"
+    assert all("untested load" not in w.value.lower() for w in at.warning)

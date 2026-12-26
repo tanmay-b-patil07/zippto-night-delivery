@@ -274,7 +274,7 @@ def build_cfo_memo(data: dict) -> Path:
 
     # Risks & limitations
     story.append(Paragraph("4. Key Risks &amp; Limitations", s["h2"]))
-    story.append(Paragraph("• <b>Untested consolidation assumption:</b> Consolidation assumes night demand moves cleanly to the remaining stores and delivery times hold. <b>Neither is observed in the data</b> — if orders drop or SLAs slip, fewer stores will still lose money.", s["bullet"]))
+    story.append(Paragraph("• <b>Untested consolidation assumption:</b> Consolidation assumes night demand moves cleanly to the remaining stores and delivery times hold. <b>Neither is observed in the data</b> — if orders drop or SLAs slip, fewer stores will still lose money. In Gurugram (~94 orders/night) and Hyderabad (~90 orders/night), a single night store would exceed the highest observed single-store single-night load (66 orders), making that <b>untested load</b>.", s["bullet"]))
     story.append(Paragraph("• <b>Short window &amp; no habit withdrawal test:</b> Only 8 post-launch weeks exist and the free-delivery incentive was never removed, so we report an <i>early lift that faded</i> — not that habit formation is impossible.", s["bullet"]))
     story.append(Paragraph("• <b>Descriptive repeat rate &amp; cost scope:</b> 85.72% night repeat has no control group or pre-launch night baseline. Costs reflect only cost_sheet.json and cost_rider_by_hour.csv (contribution margin ≠ net profit).", s["bullet"]))
 
