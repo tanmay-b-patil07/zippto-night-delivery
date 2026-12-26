@@ -1,0 +1,312 @@
+{
+  "balance": {
+    "tenure_days": {
+      "n_free": 21098,
+      "n_control": 20902,
+      "free_mean": 253.6172,
+      "control_mean": 256.5688,
+      "diff": -2.9516,
+      "se": 1.1274,
+      "ci_low": -5.1614,
+      "ci_high": -0.7419,
+      "p_value": 0.0088470497091977
+    },
+    "city": {
+      "chi2": 2.4062,
+      "dof": 3,
+      "p_value": 0.4925,
+      "counts": {
+        "control": {
+          "Bengaluru": 7119,
+          "Gurugram": 3798,
+          "Hyderabad": 3731,
+          "Mumbai": 6254
+        },
+        "free_delivery": {
+          "Bengaluru": 7255,
+          "Gurugram": 3729,
+          "Hyderabad": 3727,
+          "Mumbai": 6387
+        }
+      },
+      "shares_pct": {
+        "control": {
+          "Bengaluru": 34.06,
+          "Gurugram": 18.17,
+          "Hyderabad": 17.85,
+          "Mumbai": 29.92
+        },
+        "free_delivery": {
+          "Bengaluru": 34.39,
+          "Gurugram": 17.67,
+          "Hyderabad": 17.67,
+          "Mumbai": 30.27
+        }
+      }
+    }
+  },
+  "tenure_adjusted_ols_hc2": {
+    "night_orders_per_user": {
+      "formula": "night_orders ~ treatment + tenure_days",
+      "cov_type": "HC2",
+      "coef": 0.0969,
+      "se": 0.0151,
+      "ci_low": 0.0673,
+      "ci_high": 0.1265,
+      "t_stat": 6.4112,
+      "p_value": 1.4436338283103223e-10,
+      "tenure_coef": 0.000108,
+      "tenure_p_value": 0.09942091093050087
+    },
+    "var_c_per_user": {
+      "formula": "total_var_c ~ treatment + tenure_days",
+      "cov_type": "HC2",
+      "coef": -7.8097,
+      "se": 3.1542,
+      "ci_low": -13.9918,
+      "ci_high": -1.6276,
+      "t_stat": -2.476,
+      "p_value": 0.013287786627624126,
+      "tenure_coef": -0.019294,
+      "tenure_p_value": 0.15473106855659755
+    }
+  },
+  "economics_gates": {
+    "break_even_orders_per_store_night": 50.14,
+    "actual_orders_per_store_night": 32.75,
+    "stores_losing_money": 16,
+    "stores_total": 16,
+    "matches_economics_json": true
+  },
+  "breakeven_sensitivity": {
+    "note": "Night volume scenarios hold per-order variable economics fixed.",
+    "rows": [
+      {
+        "change_pct": -20,
+        "store_cost_cm_per_order": -10.32,
+        "rider_cost_cm_per_order": -12.76,
+        "night_volume_cm_per_order": -41.92
+      },
+      {
+        "change_pct": -10,
+        "store_cost_cm_per_order": -17.34,
+        "rider_cost_cm_per_order": -18.56,
+        "night_volume_cm_per_order": -32.17
+      },
+      {
+        "change_pct": 0,
+        "store_cost_cm_per_order": -24.36,
+        "rider_cost_cm_per_order": -24.36,
+        "night_volume_cm_per_order": -24.36
+      },
+      {
+        "change_pct": 10,
+        "store_cost_cm_per_order": -31.39,
+        "rider_cost_cm_per_order": -30.16,
+        "night_volume_cm_per_order": -17.98
+      },
+      {
+        "change_pct": 20,
+        "store_cost_cm_per_order": -38.41,
+        "rider_cost_cm_per_order": -35.96,
+        "night_volume_cm_per_order": -12.66
+      }
+    ]
+  },
+  "city_effects_exploratory": [
+    {
+      "city": "Bengaluru",
+      "label": "exploratory",
+      "n_free": 7255,
+      "n_control": 7119,
+      "night_orders": {
+        "n_free": 7255,
+        "n_control": 7119,
+        "free_mean": 0.7359,
+        "control_mean": 0.6646,
+        "diff": 0.0713,
+        "se": 0.0258,
+        "ci_low": 0.0208,
+        "ci_high": 0.1219,
+        "p_value": 0.005675006976060513
+      },
+      "var_c_per_user": {
+        "n_free": 7255,
+        "n_control": 7119,
+        "free_mean": 353.8435,
+        "control_mean": 352.4948,
+        "diff": 1.3488,
+        "se": 5.3229,
+        "ci_low": -9.0847,
+        "ci_high": 11.7823,
+        "p_value": 0.7999667058774389
+      }
+    },
+    {
+      "city": "Gurugram",
+      "label": "exploratory",
+      "n_free": 3729,
+      "n_control": 3798,
+      "night_orders": {
+        "n_free": 3729,
+        "n_control": 3798,
+        "free_mean": 0.7654,
+        "control_mean": 0.628,
+        "diff": 0.1374,
+        "se": 0.0362,
+        "ci_low": 0.0665,
+        "ci_high": 0.2083,
+        "p_value": 0.00014618003468830243
+      },
+      "var_c_per_user": {
+        "n_free": 3729,
+        "n_control": 3798,
+        "free_mean": 354.8726,
+        "control_mean": 360.389,
+        "diff": -5.5164,
+        "se": 7.3871,
+        "ci_low": -19.9972,
+        "ci_high": 8.9644,
+        "p_value": 0.45523256037183435
+      }
+    },
+    {
+      "city": "Hyderabad",
+      "label": "exploratory",
+      "n_free": 3727,
+      "n_control": 3731,
+      "night_orders": {
+        "n_free": 3727,
+        "n_control": 3731,
+        "free_mean": 0.7124,
+        "control_mean": 0.6449,
+        "diff": 0.0675,
+        "se": 0.0353,
+        "ci_low": -0.0017,
+        "ci_high": 0.1367,
+        "p_value": 0.05576614786711856
+      },
+      "var_c_per_user": {
+        "n_free": 3727,
+        "n_control": 3731,
+        "free_mean": 345.8438,
+        "control_mean": 369.1815,
+        "diff": -23.3376,
+        "se": 7.4519,
+        "ci_low": -37.9455,
+        "ci_high": -8.7298,
+        "p_value": 0.001744341920036821
+      }
+    },
+    {
+      "city": "Mumbai",
+      "label": "exploratory",
+      "n_free": 6387,
+      "n_control": 6254,
+      "night_orders": {
+        "n_free": 6387,
+        "n_control": 6254,
+        "free_mean": 0.7681,
+        "control_mean": 0.6503,
+        "diff": 0.1178,
+        "se": 0.0277,
+        "ci_low": 0.0636,
+        "ci_high": 0.172,
+        "p_value": 2.0505058669062275e-05
+      },
+      "var_c_per_user": {
+        "n_free": 6387,
+        "n_control": 6254,
+        "free_mean": 359.6342,
+        "control_mean": 369.9083,
+        "diff": -10.2741,
+        "se": 5.8717,
+        "ci_low": -21.7835,
+        "ci_high": 1.2354,
+        "p_value": 0.08018431619811654
+      }
+    }
+  ],
+  "city_interaction_tests": {
+    "night_orders_per_user": {
+      "formula": "night_orders ~ treatment * C(city)",
+      "cov_type": "HC2",
+      "terms": [
+        "treatment:C(city)[T.Gurugram]",
+        "treatment:C(city)[T.Hyderabad]",
+        "treatment:C(city)[T.Mumbai]"
+      ],
+      "chi2_stat": 3.499,
+      "df": 3,
+      "p_value": 0.3209
+    },
+    "var_c_per_user": {
+      "formula": "total_var_c ~ treatment * C(city)",
+      "cov_type": "HC2",
+      "terms": [
+        "treatment:C(city)[T.Gurugram]",
+        "treatment:C(city)[T.Hyderabad]",
+        "treatment:C(city)[T.Mumbai]"
+      ],
+      "chi2_stat": 7.573,
+      "df": 3,
+      "p_value": 0.0557
+    }
+  },
+  "holm_correction": [
+    {
+      "outcome": "night_orders",
+      "diff": 0.0966,
+      "ci_low": 0.067,
+      "ci_high": 0.1262,
+      "raw_p_value": 1.6609750493178335e-10,
+      "holm_p_value": 9.965850295907e-10,
+      "significant_at_0_05": true
+    },
+    {
+      "outcome": "all_orders",
+      "diff": 0.1292,
+      "ci_low": 0.0635,
+      "ci_high": 0.1949,
+      "raw_p_value": 0.00011548372926808859,
+      "holm_p_value": 0.000577418646340443,
+      "significant_at_0_05": true
+    },
+    {
+      "outcome": "night_conversion",
+      "diff": 0.0035,
+      "ci_low": -0.0043,
+      "ci_high": 0.0114,
+      "raw_p_value": 0.3772780318304536,
+      "holm_p_value": 1.0,
+      "significant_at_0_05": false
+    },
+    {
+      "outcome": "overall_conversion",
+      "diff": 0.0004,
+      "ci_low": -0.0055,
+      "ci_high": 0.0063,
+      "raw_p_value": 0.8908945853580181,
+      "holm_p_value": 1.0,
+      "significant_at_0_05": false
+    },
+    {
+      "outcome": "overall_aov",
+      "diff": 0.4405,
+      "ci_low": -2.0952,
+      "ci_high": 2.8867,
+      "raw_p_value": 0.743,
+      "holm_p_value": 1.0,
+      "significant_at_0_05": false
+    },
+    {
+      "outcome": "var_c_per_user",
+      "diff": -7.7527,
+      "ci_low": -13.9342,
+      "ci_high": -1.5712,
+      "raw_p_value": 0.013966564964229973,
+      "holm_p_value": 0.05586625985691989,
+      "significant_at_0_05": false
+    }
+  ]
+}

@@ -28,6 +28,7 @@ def build() -> None:
     store_nights_out = (APP_DATA_DIR / "store_nights.parquet").as_posix()
     assignment_out = (APP_DATA_DIR / "assignment.parquet").as_posix()
     cost_out = (APP_DATA_DIR / "cost.parquet").as_posix()
+    customers_out = (APP_DATA_DIR / "customers.parquet").as_posix()
 
     con.execute(
         f"""
@@ -64,10 +65,31 @@ def build() -> None:
     con.execute(
         f"COPY (SELECT * FROM cost) TO '{cost_out}' (FORMAT PARQUET)"
     )
+    customers_csv = (RAW_DATA_DIR / "customers.csv").as_posix()
+    con.execute(
+        f"""
+        COPY (
+            SELECT
+                c.customer_id,
+                c.city,
+                CAST(c.signup_date AS DATE) AS signup_date,
+                CAST(a.assigned_at AS DATE) AS assigned_at,
+                datediff('day', CAST(c.signup_date AS DATE), CAST(a.assigned_at AS DATE)) AS tenure_days
+            FROM read_csv('{customers_csv}', header=true) c
+            JOIN assignment a USING (customer_id)
+        ) TO '{customers_out}' (FORMAT PARQUET)
+        """
+    )
 
     con.close()
 
-    for name in ("fact.parquet", "store_nights.parquet", "assignment.parquet", "cost.parquet"):
+    for name in (
+        "fact.parquet",
+        "store_nights.parquet",
+        "assignment.parquet",
+        "cost.parquet",
+        "customers.parquet",
+    ):
         p = APP_DATA_DIR / name
         print(f"Wrote {p.relative_to(PROJECT_ROOT)} ({p.stat().st_size:,} bytes)")
 

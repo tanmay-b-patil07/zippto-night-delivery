@@ -375,3 +375,72 @@ def test_phase4_experiment_gates():
     con.close()
     assert cust_n == 42_000
     assert wk_n == 8
+
+
+# ---------------------------------------------------------------------------
+# Phase 4.5 robustness gates (computed from robustness.py / outputs/)
+# ---------------------------------------------------------------------------
+
+
+def test_phase4_5_robustness_gates():
+    import json
+
+    rob_path = PROJECT_ROOT / "outputs" / "robustness.json"
+    sens_path = PROJECT_ROOT / "outputs" / "sensitivity.csv"
+    assert rob_path.exists(), "Run robustness.py before running Phase 4.5 tests"
+    assert sens_path.exists(), "sensitivity.csv missing"
+    res = json.loads(rob_path.read_text(encoding="utf-8"))
+
+    # City balance check (chi-square) and tenure balance check (Welch)
+    assert res["balance"]["city"]["dof"] == 3
+    assert res["balance"]["city"]["p_value"] > 0.05
+    assert res["balance"]["tenure_days"]["n_free"] + res["balance"]["tenure_days"]["n_control"] == 42_000
+
+    # Tenure-adjusted OLS (HC2) stays close to unadjusted estimates
+    ols_nf = res["tenure_adjusted_ols_hc2"]["night_orders_per_user"]
+    ols_vc = res["tenure_adjusted_ols_hc2"]["var_c_per_user"]
+    assert ols_nf["cov_type"] == "HC2"
+    assert ols_vc["cov_type"] == "HC2"
+    assert abs(ols_nf["coef"] - 0.0966) < 0.005
+    assert abs(ols_vc["coef"] - (-7.7527)) < 0.50
+
+    # Economics gates match economics.json and app_data/
+    eg = res["economics_gates"]
+    assert eg["break_even_orders_per_store_night"] == 50.14
+    assert eg["actual_orders_per_store_night"] == 32.75
+    assert eg["stores_losing_money"] == 16
+    assert eg["stores_total"] == 16
+    assert eg["matches_economics_json"] is True
+
+    # Break-even sensitivity covers -20, -10, 0, +10, +20; baseline matches -24.36
+    sens_rows = res["breakeven_sensitivity"]["rows"]
+    assert [r["change_pct"] for r in sens_rows] == [-20, -10, 0, 10, 20]
+    base = next(r for r in sens_rows if r["change_pct"] == 0)
+    assert base["store_cost_cm_per_order"] == -24.36
+    assert base["rider_cost_cm_per_order"] == -24.36
+    assert base["night_volume_cm_per_order"] == -24.36
+    # All single-lever 20% scenarios stay negative
+    for r in sens_rows:
+        assert r["store_cost_cm_per_order"] < 0
+        assert r["rider_cost_cm_per_order"] < 0
+        assert r["night_volume_cm_per_order"] < 0
+
+    # Exploratory city effects (4 cities) + HC2 interaction tests
+    assert len(res["city_effects_exploratory"]) == 4
+    assert all(c["label"] == "exploratory" for c in res["city_effects_exploratory"])
+    assert res["city_interaction_tests"]["night_orders_per_user"]["df"] == 3
+    assert res["city_interaction_tests"]["var_c_per_user"]["df"] == 3
+
+    # Holm correction covers all 6 main outcomes; adjusted p >= raw p
+    holm = res["holm_correction"]
+    assert len(holm) == 6
+    assert {h["outcome"] for h in holm} == {
+        "night_orders",
+        "all_orders",
+        "night_conversion",
+        "overall_conversion",
+        "overall_aov",
+        "var_c_per_user",
+    }
+    for h in holm:
+        assert 0.0 <= h["raw_p_value"] <= h["holm_p_value"] <= 1.0
