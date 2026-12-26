@@ -1,0 +1,227 @@
+{
+  "srm": {
+    "n_free": 21098,
+    "n_control": 20902,
+    "n_total": 42000,
+    "free_share_pct": 50.2333,
+    "chi2": 0.9147,
+    "p_value": 0.3389
+  },
+  "pre_balance": {
+    "pre_orders": {
+      "free_mean": 3.4076,
+      "control_mean": 3.4141,
+      "diff": -0.0065,
+      "se": 0.0297,
+      "ci_low": -0.0648,
+      "ci_high": 0.0517,
+      "t_stat": -0.2202,
+      "p_value": 0.825681,
+      "lift_pct": -0.19
+    },
+    "pre_gmv": {
+      "free_mean": 1961.7794,
+      "control_mean": 1972.9106,
+      "diff": -11.1312,
+      "se": 17.8861,
+      "ci_low": -46.1883,
+      "ci_high": 23.9259,
+      "t_stat": -0.6223,
+      "p_value": 0.533723,
+      "lift_pct": -0.56
+    }
+  },
+  "metrics": {
+    "night_orders_per_user": {
+      "free_mean": 0.7467,
+      "control_mean": 0.6501,
+      "diff": 0.0966,
+      "se": 0.0151,
+      "ci_low": 0.067,
+      "ci_high": 0.1262,
+      "t_stat": 6.3914,
+      "p_value": 0.0,
+      "lift_pct": 14.85
+    },
+    "day_orders_per_user": {
+      "free_mean": 3.4539,
+      "control_mean": 3.4213,
+      "diff": 0.0326,
+      "se": 0.0299,
+      "ci_low": -0.026,
+      "ci_high": 0.0912,
+      "t_stat": 1.0912,
+      "p_value": 0.27517,
+      "lift_pct": 0.95
+    },
+    "total_orders_per_user": {
+      "free_mean": 4.2006,
+      "control_mean": 4.0714,
+      "diff": 0.1292,
+      "se": 0.0335,
+      "ci_low": 0.0635,
+      "ci_high": 0.1949,
+      "t_stat": 3.8559,
+      "p_value": 0.000115,
+      "lift_pct": 3.17
+    },
+    "night_conversion": {
+      "free_mean": 0.2153,
+      "control_mean": 0.2118,
+      "diff": 0.0035,
+      "se": 0.004,
+      "ci_low": -0.0043,
+      "ci_high": 0.0114,
+      "t_stat": 0.8829,
+      "p_value": 0.377278,
+      "lift_pct": 1.67
+    },
+    "overall_conversion": {
+      "free_mean": 0.895,
+      "control_mean": 0.8946,
+      "diff": 0.0004,
+      "se": 0.003,
+      "ci_low": -0.0055,
+      "ci_high": 0.0063,
+      "t_stat": 0.1372,
+      "p_value": 0.890895,
+      "lift_pct": 0.05
+    },
+    "var_c_per_user": {
+      "free_mean": 354.3653,
+      "control_mean": 362.118,
+      "diff": -7.7527,
+      "se": 3.1538,
+      "ci_low": -13.9342,
+      "ci_high": -1.5712,
+      "t_stat": -2.4582,
+      "p_value": 0.013967,
+      "lift_pct": -2.14
+    },
+    "night_var_c_per_user": {
+      "free_mean": 25.7081,
+      "control_mean": 38.4422,
+      "diff": -12.7341,
+      "se": 0.8228,
+      "ci_low": -14.3469,
+      "ci_high": -11.1213,
+      "t_stat": -15.4759,
+      "p_value": 0.0,
+      "lift_pct": -33.13
+    }
+  },
+  "aov_bootstrap": {
+    "night_aov": {
+      "free_aov": 475.54,
+      "control_aov": 474.54,
+      "diff": 0.99,
+      "ci_low": -4.15,
+      "ci_high": 6.35,
+      "seed": 42,
+      "iterations": 2000
+    },
+    "overall_aov": {
+      "free_aov": 558.59,
+      "control_aov": 558.15,
+      "diff": 0.44,
+      "ci_low": -2.1,
+      "ci_high": 2.89,
+      "seed": 42,
+      "iterations": 2000
+    }
+  },
+  "weekly": [
+    {
+      "week": 1,
+      "free_per_user": 0.1084,
+      "control_per_user": 0.0794,
+      "diff": 0.029,
+      "ci_low": 0.0222,
+      "ci_high": 0.0358,
+      "p_value": 0.0,
+      "lift_pct": 36.57
+    },
+    {
+      "week": 2,
+      "free_per_user": 0.1003,
+      "control_per_user": 0.0789,
+      "diff": 0.0214,
+      "ci_low": 0.0149,
+      "ci_high": 0.028,
+      "p_value": 0.0,
+      "lift_pct": 27.19
+    },
+    {
+      "week": 3,
+      "free_per_user": 0.0954,
+      "control_per_user": 0.0851,
+      "diff": 0.0103,
+      "ci_low": 0.0037,
+      "ci_high": 0.0169,
+      "p_value": 0.002333,
+      "lift_pct": 12.05
+    },
+    {
+      "week": 4,
+      "free_per_user": 0.0904,
+      "control_per_user": 0.079,
+      "diff": 0.0114,
+      "ci_low": 0.0051,
+      "ci_high": 0.0177,
+      "p_value": 0.000379,
+      "lift_pct": 14.42
+    },
+    {
+      "week": 5,
+      "free_per_user": 0.0883,
+      "control_per_user": 0.0801,
+      "diff": 0.0082,
+      "ci_low": 0.0019,
+      "ci_high": 0.0145,
+      "p_value": 0.011233,
+      "lift_pct": 10.19
+    },
+    {
+      "week": 6,
+      "free_per_user": 0.0917,
+      "control_per_user": 0.0815,
+      "diff": 0.0102,
+      "ci_low": 0.0038,
+      "ci_high": 0.0166,
+      "p_value": 0.001745,
+      "lift_pct": 12.51
+    },
+    {
+      "week": 7,
+      "free_per_user": 0.088,
+      "control_per_user": 0.0819,
+      "diff": 0.0061,
+      "ci_low": -0.0003,
+      "ci_high": 0.0125,
+      "p_value": 0.061954,
+      "lift_pct": 7.47
+    },
+    {
+      "week": 8,
+      "free_per_user": 0.0842,
+      "control_per_user": 0.0843,
+      "diff": -0.0,
+      "ci_low": -0.0063,
+      "ci_high": 0.0063,
+      "p_value": 0.993956,
+      "lift_pct": -0.03
+    }
+  ],
+  "trend": {
+    "formula": "night_orders ~ treatment + treatment:week_idx + C(week_num)",
+    "cluster": "customer_id",
+    "n_obs": 336000,
+    "n_clusters": 42000,
+    "slope": -0.0034,
+    "se": 0.0004,
+    "ci_low": -0.0043,
+    "ci_high": -0.0025,
+    "t_stat": -7.5226,
+    "p_value": 5.3704345475056595e-14
+  }
+}

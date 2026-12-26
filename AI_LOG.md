@@ -24,3 +24,9 @@ Chronological log of AI-assisted work, verification steps, and any issues encoun
 - **Asked:** Build `economics.py` for the margin waterfall (day vs night), hourly/city/store tables, break-even (`2300 / variable contribution per order`), and refund sensitivity. Save outputs to `outputs/` and `app_data/`.
 - **Returned:** Created `economics.py`, `outputs/economics.json`, `outputs/economics.md`, and `app_data/economics_{waterfall,hourly,city,stores}.parquet`. Added `test_phase3_economics_gates()` to `tests/test_numbers.py`.
 - **Checks / Issues seen:** Initial `json.dumps` failed with `TypeError: Object of type Decimal is not JSON serializable` on DuckDB `round(sum(...), 2)` results; fixed with `default=float`. Note: `app_data/economics_*.parquet` had been generated just before that crash and were swept into the Phase 2 commit (`f2bc532`) by `git add app_data/`. All Phase 3 numbers matched `PLAN.md` exactly (break-even `50.14` vs `32.75` actual).
+
+## Phase 4 — Experiment Analysis (2026-12-26)
+
+- **Asked:** Build `experiment.py` at the customer level (all 42,000 assigned users, zeros included) with SRM, pre-launch balance, night/day/total frequency, night & overall conversion, fixed-seed customer-cluster bootstrap AOV, variable contribution per user, Welch 95% CIs, weekly lift, and treatment × week trend test with week fixed effects clustered by customer.
+- **Returned:** Installed and pinned `scipy==1.18.1` and `statsmodels==0.15.0`. Created `experiment.py`, `outputs/experiment.json`, `outputs/weekly.csv`, `app_data/experiment_customers.parquet`, `app_data/experiment_weekly.parquet`. Added `test_phase4_experiment_gates()` to `tests/test_numbers.py`.
+- **Checks / Issues seen:** Every Phase 4 gate matched `PLAN.md` exactly (SRM `p=0.3389`, night diff `0.0966`, var contrib `-₹7.75`, weekly slope `-0.0034`, overall conversion `p=0.89`, night conversion `p=0.38`). `uv pip install scipy statsmodels` required network access outside the sandbox.

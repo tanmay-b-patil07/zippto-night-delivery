@@ -309,3 +309,69 @@ def test_phase3_economics_gates():
     assert abs(econ["waived_fees_per_night_order_inr"] - 13.42) < 0.01
     assert round(econ["day_orders_pre_post"]["pre_launch_weekly_avg"]) == 17_907
     assert round(econ["day_orders_pre_post"]["post_launch_weekly_avg"]) == 18_048
+
+
+# ---------------------------------------------------------------------------
+# Phase 4 gates (computed directly from experiment.py / app_data/)
+# ---------------------------------------------------------------------------
+
+
+def test_phase4_experiment_gates():
+    import json
+
+    exp_path = PROJECT_ROOT / "outputs" / "experiment.json"
+    assert exp_path.exists(), "Run experiment.py before running Phase 4 tests"
+    res = json.loads(exp_path.read_text(encoding="utf-8"))
+
+    # Unit is all 42,000 assigned customers
+    assert res["srm"]["n_total"] == 42_000
+    assert round(res["srm"]["p_value"], 3) == 0.339
+
+    # Pre-launch balance (no significant pre-treatment difference)
+    assert res["pre_balance"]["pre_orders"]["p_value"] > 0.05
+    assert res["pre_balance"]["pre_gmv"]["p_value"] > 0.05
+
+    # Night frequency lift: 0.0966 (CI 0.067 to 0.126)
+    nf = res["metrics"]["night_orders_per_user"]
+    assert nf["diff"] == 0.0966
+    assert round(nf["ci_low"], 3) == 0.067
+    assert round(nf["ci_high"], 3) == 0.126
+    assert nf["lift_pct"] == 14.85
+
+    # Day orders not measurably changed: +0.033 (CI -0.026 to +0.091)
+    dy = res["metrics"]["day_orders_per_user"]
+    assert round(dy["diff"], 3) == 0.033
+    assert round(dy["ci_low"], 3) == -0.026
+    assert round(dy["ci_high"], 3) == 0.091
+
+    # Variable contribution per user: -7.75 (CI -13.93 to -1.57)
+    vc = res["metrics"]["var_c_per_user"]
+    assert round(vc["diff"], 2) == -7.75
+    assert round(vc["ci_low"], 2) == -13.93
+    assert round(vc["ci_high"], 2) == -1.57
+
+    # Conversion not significant (p=0.89 overall, 0.38 night)
+    assert round(res["metrics"]["overall_conversion"]["p_value"], 2) == 0.89
+    assert round(res["metrics"]["night_conversion"]["p_value"], 2) == 0.38
+
+    # Fixed-seed customer bootstrap recorded for AOV
+    assert res["aov_bootstrap"]["night_aov"]["seed"] == 42
+    assert res["aov_bootstrap"]["overall_aov"]["seed"] == 42
+
+    # Weekly trend slope clustered by customer: -0.0034
+    assert res["trend"]["n_obs"] == 336_000
+    assert res["trend"]["n_clusters"] == 42_000
+    assert res["trend"]["slope"] == -0.0034
+
+    # Saved parquet tables exist with expected shapes
+    app_data = PROJECT_ROOT / "app_data"
+    con = duckdb.connect(":memory:")
+    cust_n = con.execute(
+        f"SELECT count(*) FROM read_parquet('{(app_data / 'experiment_customers.parquet').as_posix()}')"
+    ).fetchone()[0]
+    wk_n = con.execute(
+        f"SELECT count(*) FROM read_parquet('{(app_data / 'experiment_weekly.parquet').as_posix()}')"
+    ).fetchone()[0]
+    con.close()
+    assert cust_n == 42_000
+    assert wk_n == 8
