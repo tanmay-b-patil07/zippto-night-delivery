@@ -444,3 +444,68 @@ def test_phase4_5_robustness_gates():
     }
     for h in holm:
         assert 0.0 <= h["raw_p_value"] <= h["holm_p_value"] <= 1.0
+
+
+# ---------------------------------------------------------------------------
+# Phase 5 dashboard data gates (dashboard_data.py)
+# ---------------------------------------------------------------------------
+
+
+def test_phase5_dashboard_unfiltered_and_filter_rules():
+    import sys
+
+    sys.path.insert(0, str(PROJECT_ROOT))
+    import dashboard_data as dd
+
+    # Unfiltered Overview matches answers.md
+    ov = dd.query_overview()
+    assert ov["total_orders"] == 316_981
+    assert ov["night_share_pct"] == 16.89
+    assert ov["store_cost_mode"] == "grid"
+
+    # Unfiltered Economics matches Q6 & Q7
+    ec = dd.query_economics()
+    assert ec["empty"] is False
+    assert ec["store_cost_mode"] == "grid"
+    wf = {r["period"]: r for _, r in ec["waterfall_df"].iterrows()}
+    assert round(wf["Night"]["cm_per_order"], 2) == -24.36
+    assert round(wf["Day"]["cm_per_order"], 2) == 94.88
+
+    city_night = {
+        r["city"]: r["cm_per_order"]
+        for _, r in ec["city_df"].iterrows()
+        if r["is_night"]
+    }
+    assert city_night == {
+        "Hyderabad": -54.67,
+        "Gurugram": -53.49,
+        "Mumbai": -12.34,
+        "Bengaluru": -4.69,
+    }
+
+    # City-only filter uses matching store_nights grid (224 * 2300 = 515,200)
+    ec_hyd = dd.query_economics(cities=["Hyderabad"])
+    assert ec_hyd["store_cost_mode"] == "grid"
+    assert ec_hyd["store_nights_count"] == 224
+    hyd_night = ec_hyd["waterfall_df"][ec_hyd["waterfall_df"]["is_night"]].iloc[0]
+    assert hyd_night["store_cost"] == 515_200.0
+    assert round(hyd_night["cm_per_order"], 2) == -54.67
+
+    # Experiment-group filter uses precomputed allocated store_cost (never full 2,060,800)
+    ec_free = dd.query_economics(groups=["free_delivery"])
+    assert ec_free["store_cost_mode"] == "allocated"
+    free_night = ec_free["waterfall_df"][ec_free["waterfall_df"]["is_night"]].iloc[0]
+    assert 0 < free_night["store_cost"] < 2_060_800.0
+
+    # Empty selections handled without errors
+    ov_empty = dd.query_overview(cities=[])
+    assert ov_empty["total_orders"] == 0
+    ec_empty = dd.query_economics(cities=[])
+    assert ec_empty["empty"] is True
+    cu_empty = dd.query_customers(cities=[])
+    assert cu_empty["active_customers"] == 0
+    assert cu_empty["night_repeat_pct"] is None
+
+    # Unfiltered Customers matches Q8
+    cu = dd.query_customers()
+    assert cu["night_repeat_pct"] == 85.72

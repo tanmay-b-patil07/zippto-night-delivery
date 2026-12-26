@@ -1,12 +1,17 @@
-"""Minimal Zippto Night Owl dashboard (Phase 2 deploy skeleton).
+"""Zippto Night Owl — Full 5-page Streamlit Dashboard (Phase 5).
 
-Reads only derived parquet files in app_data/.
+Reads ONLY derived parquet files in app_data/ and summaries in outputs/.
+Never recomputes store_cost per order after filtering.
 """
 
 from pathlib import Path
 
+import altair as alt
 import duckdb
+import pandas as pd
 import streamlit as st
+
+import dashboard_data as dd
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 APP_DATA_DIR = PROJECT_ROOT / "app_data"
@@ -16,7 +21,7 @@ st.set_page_config(page_title="Zippto Night Owl", layout="wide")
 
 @st.cache_data
 def load_kpis() -> dict[str, float | int]:
-    """Compute the four headline KPIs directly from app_data/ parquet files."""
+    """Compute the four headline unfiltered KPIs directly from app_data/ parquet files."""
     fact_path = (APP_DATA_DIR / "fact.parquet").as_posix()
     store_nights_path = (APP_DATA_DIR / "store_nights.parquet").as_posix()
     assignment_path = (APP_DATA_DIR / "assignment.parquet").as_posix()
@@ -75,15 +80,550 @@ def load_kpis() -> dict[str, float | int]:
     }
 
 
-st.title("Zippto Night Owl")
-st.caption("Night delivery (00:00–04:00 IST) launched 28 Sep 2026 across 4 cities.")
+@st.cache_data
+def get_filter_meta() -> dict:
+    return dd.build_filter_metadata()
 
-kpis = load_kpis()
 
-c1, c2, c3, c4 = st.columns(4)
-c1.metric("Clean Delivered Orders (16w)", f"{kpis['delivered_orders']:,}")
-c2.metric("Night Order Share (since launch)", f"{kpis['night_share_pct']:.2f}%")
-c3.metric("Night Margin / Order", f"₹{kpis['night_cm_per_order']:.2f}")
-c4.metric("Free-Delivery Night Order Lift", f"+{kpis['lift_pct']:.2f}%")
+@st.cache_data
+def get_static() -> dict:
+    return dd.load_static_outputs()
 
-st.info("Phase 2 skeleton deployed from derived parquet tables in `app_data/`.")
+
+def _init_filter_state(meta: dict) -> None:
+    stores_all = sorted(meta["stores_df"]["store_id"].tolist())
+    defaults = {
+        "f_cities": meta["cities"],
+        "f_stores": stores_all,
+        "f_weeks": (1, 16),
+        "f_period": "All",
+        "f_hours": meta["hours"],
+        "f_groups": meta["groups"],
+    }
+    for k, v in defaults.items():
+        if k not in st.session_state:
+            st.session_state[k] = v
+
+
+def _reset_filters(meta: dict) -> None:
+    st.session_state["f_cities"] = meta["cities"]
+    st.session_state["f_stores"] = sorted(meta["stores_df"]["store_id"].tolist())
+    st.session_state["f_weeks"] = (1, 16)
+    st.session_state["f_period"] = "All"
+    st.session_state["f_hours"] = meta["hours"]
+    st.session_state["f_groups"] = meta["groups"]
+
+
+PAGE_ACTIVE_FILTERS = {
+    "Overview": {"city", "store", "week", "period", "hour", "group"},
+    "Economics": {"city", "store", "week", "period", "hour", "group"},
+    "Customers": {"city", "store", "week", "period", "hour", "group"},
+    "Experiment": {"city"},
+    "Data Quality": set(),
+}
+
+
+def render_sidebar(meta: dict) -> tuple[str, dict]:
+    _init_filter_state(meta)
+    st.sidebar.title("Zippto Night Owl")
+    page = st.sidebar.radio(
+        "Page",
+        ["Overview", "Economics", "Customers", "Experiment", "Data Quality"],
+    )
+    active = PAGE_ACTIVE_FILTERS[page]
+    st.sidebar.markdown("---")
+    st.sidebar.subheader("Filters")
+    if active:
+        st.sidebar.caption(f"**Active on {page}:** " + ", ".join(sorted(active)))
+    else:
+        st.sidebar.caption(f"**Active on {page}:** None (full dataset audit)")
+
+    st.sidebar.button(
+        "Reset filters",
+        on_click=_reset_filters,
+        args=(meta,),
+        use_container_width=True,
+    )
+
+    cities = st.sidebar.multiselect(
+        "City",
+        options=meta["cities"],
+        key="f_cities",
+        disabled="city" not in active,
+    )
+
+    # Narrow store options to selected cities when city filter is active
+    stores_df = meta["stores_df"]
+    if "city" in active and cities:
+        avail_stores = sorted(stores_df[stores_df["city"].isin(cities)]["store_id"].tolist())
+    else:
+        avail_stores = sorted(stores_df["store_id"].tolist())
+
+    if "store" in active:
+        current_stores = [s for s in st.session_state["f_stores"] if s in avail_stores]
+        if not current_stores and len(cities) == len(meta["cities"]):
+            current_stores = avail_stores
+        stores = st.sidebar.multiselect(
+            "Store",
+            options=avail_stores,
+            default=current_stores,
+            disabled=False,
+        )
+    else:
+        stores = st.sidebar.multiselect(
+            "Store (disabled on this page)",
+            options=avail_stores,
+            default=avail_stores,
+            disabled=True,
+        )
+
+    week_range = st.sidebar.slider(
+        "Week (1–8 pre-launch, 9–16 post-launch)",
+        min_value=1,
+        max_value=16,
+        key="f_weeks",
+        disabled="week" not in active,
+    )
+
+    period = st.sidebar.radio(
+        "Day / Night",
+        options=["All", "Day", "Night"],
+        horizontal=True,
+        key="f_period",
+        disabled="period" not in active,
+    )
+
+    hours = st.sidebar.multiselect(
+        "Hour (IST)",
+        options=meta["hours"],
+        key="f_hours",
+        disabled="hour" not in active,
+    )
+
+    groups = st.sidebar.multiselect(
+        "Experiment group",
+        options=meta["groups"],
+        key="f_groups",
+        disabled="group" not in active,
+    )
+
+    st.sidebar.markdown("---")
+    st.sidebar.caption(
+        "Night = 00:00–04:00 IST. Launch = 28 Sep 2026 (Week 9). "
+        "Contribution margin is **not** net profit."
+    )
+
+    filters = {
+        "cities": cities if "city" in active else None,
+        "stores": stores if "store" in active else None,
+        "week_range": week_range if "week" in active else (1, 16),
+        "period": period if "period" in active else "All",
+        "hours": hours if "hour" in active else None,
+        "groups": groups if "group" in active else None,
+    }
+    return page, filters
+
+
+def _cm_disclaimer() -> None:
+    st.caption(
+        "**Note:** Contribution margin is **not** net profit — it excludes overhead, tech, marketing, "
+        "and other costs not listed in `cost_sheet.json`."
+    )
+
+
+def render_overview(filters: dict) -> None:
+    st.title("Overview")
+    st.caption("Pre-launch weeks: **W1–W8** (3 Aug–27 Sep 2026) | Post-launch weeks: **W9–W16** (28 Sep–22 Nov 2026).")
+    data = dd.query_overview(**filters)
+
+    if data["total_orders"] == 0:
+        st.warning("No orders match the current filters. Adjust filters or click **Reset filters**.")
+        return
+
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Delivered Orders (selected weeks)", f"{data['total_orders']:,}")
+    if data["sl_orders"] == 0:
+        st.info("Selected weeks are entirely **pre-launch (W1–W8)**. Post-launch KPIs appear for W9–W16.")
+    else:
+        c2.metric("Night Share (since launch)", f"{data['night_share_pct']:.2f}%")
+        c3.metric("Net GMV (since launch)", f"₹{data['net_gmv']:,.2f}")
+        c4.metric(
+            f"CM / Order ({'allocated' if data['store_cost_mode'] == 'allocated' else 'grid'})",
+            f"₹{data['cm_per_order']:.2f}",
+        )
+        c5, c6, c7, c8 = st.columns(4)
+        c5.metric("AOV (since launch)", f"₹{data['aov']:.2f}")
+        c6.metric("On-time % (since launch)", f"{data['on_time_pct']:.2f}%")
+        c7.metric("Refund Rate (since launch)", f"{data['refund_rate_pct']:.2f}%")
+        c8.metric("Store Cost Subtracted", f"₹{data['store_cost']:,.0f}")
+        if data["store_cost_mode"] == "allocated":
+            st.info(
+                "Hour or experiment-group filter is active: store cost uses the **precomputed allocation** "
+                "per order and is **not** recomputed after filtering."
+            )
+
+    st.subheader("Weekly Orders (Pre-launch W1–W8 vs Post-launch W9–W16)")
+    wk_df = data["weekly_df"]
+    chart = (
+        alt.Chart(wk_df)
+        .mark_bar()
+        .encode(
+            x=alt.X("week:O", title="Week (1–8 pre-launch, 9–16 post-launch)"),
+            y=alt.Y("orders:Q", title="Delivered orders"),
+            color=alt.Color("band:N", title="Band"),
+            tooltip=["week", "phase", "band", "orders"],
+        )
+        .properties(height=340)
+    )
+    rule = alt.Chart(pd.DataFrame({"week": [9]})).mark_rule(strokeDash=[4, 4], color="red").encode(x="week:O")
+    st.altair_chart(chart + rule, use_container_width=True)
+    _cm_disclaimer()
+
+
+def render_economics(filters: dict, static: dict) -> None:
+    st.title("Economics")
+    st.caption("Post-launch unit economics (W9–W16). Night fixed store cost = ₹2,300 per store-night.")
+    data = dd.query_economics(**filters)
+
+    if data["empty"]:
+        st.warning("No post-launch orders match the current filters. Select W9–W16 or click **Reset filters**.")
+        return
+
+    if data["store_cost_mode"] == "allocated":
+        st.info(
+            "Hour or experiment-group filter is active: store cost uses the **precomputed allocated** "
+            "values from `fact.parquet` and is **not** recomputed after filtering."
+        )
+    else:
+        st.caption(
+            f"Store cost comes from the matching **`store_nights` grid** "
+            f"({data['store_nights_count']} store-nights × ₹{data['fixed_rate']:,.0f})."
+        )
+
+    wf_df = data["waterfall_df"].copy()
+    night_row = wf_df[wf_df["is_night"] == True]  # noqa: E712
+
+    # Headline break-even comparison
+    econ_static = static["economics"]
+    if not night_row.empty:
+        n_orders = int(night_row["orders"].iloc[0])
+        n_vc = float(night_row["variable_contribution"].iloc[0])
+        n_sc = float(night_row["store_cost"].iloc[0])
+        n_vc_per_ord = n_vc / n_orders
+        be_orders = data["fixed_rate"] / n_vc_per_ord if n_vc_per_ord > 0 else float("inf")
+        actual_per_sn = (
+            n_orders / data["store_nights_count"]
+            if data["store_nights_count"] > 0 and data["store_cost_mode"] == "grid"
+            else None
+        )
+        c1, c2, c3, c4 = st.columns(4)
+        c1.metric("Night Variable Contrib", f"₹{n_vc:,.0f}")
+        c2.metric(
+            f"Night Store Cost ({data['store_cost_mode']})",
+            f"₹{n_sc:,.0f}",
+        )
+        c3.metric("Break-even Orders / Store-night", f"{be_orders:.2f}")
+        c4.metric(
+            "Actual Orders / Store-night",
+            f"{actual_per_sn:.2f}" if actual_per_sn is not None else "N/A (allocated)",
+        )
+
+    # 1. Margin waterfall
+    st.subheader("Margin Waterfall (Day vs Night)")
+    show_wf = wf_df[
+        [
+            "period",
+            "orders",
+            "net_revenue",
+            "rider_cost",
+            "packaging_cost",
+            "variable_contribution",
+            "store_cost",
+            "total_margin",
+            "cm_per_order",
+        ]
+    ].copy()
+    for col in ["net_revenue", "rider_cost", "packaging_cost", "variable_contribution", "store_cost", "total_margin", "cm_per_order"]:
+        show_wf[col] = show_wf[col].round(2)
+    st.dataframe(show_wf, use_container_width=True, hide_index=True)
+
+    # 2. Margin by hour and city
+    col_l, col_r = st.columns(2)
+    with col_l:
+        st.subheader("Contribution Margin / Order by Hour (IST)")
+        hr_chart = (
+            alt.Chart(data["hourly_df"])
+            .mark_bar()
+            .encode(
+                x=alt.X("hr:O", title="Hour (IST)"),
+                y=alt.Y("cm_per_order:Q", title="CM / order (₹)"),
+                color=alt.Color("band:N", title="Band"),
+                tooltip=["hr", "band", "orders", "cm_per_order"],
+            )
+            .properties(height=300)
+        )
+        st.altair_chart(hr_chart, use_container_width=True)
+        st.caption("Hourly view always uses precomputed allocated `store_cost` for hours 0–3.")
+
+    with col_r:
+        st.subheader("Contribution Margin / Order by City")
+        city_chart = (
+            alt.Chart(data["city_df"])
+            .mark_bar()
+            .encode(
+                x=alt.X("city:N", title="City"),
+                xOffset="band:N",
+                y=alt.Y("cm_per_order:Q", title="CM / order (₹)"),
+                color=alt.Color("band:N", title="Band"),
+                tooltip=["city", "band", "orders", "total_margin", "cm_per_order"],
+            )
+            .properties(height=300)
+        )
+        st.altair_chart(city_chart, use_container_width=True)
+
+    # 3. City-to-store drill-down (night stores)
+    st.subheader("City-to-Store Drill-Down (Night Orders)")
+    store_df = data["store_df"]
+    if store_df.empty:
+        st.info("No night orders in the current filter selection.")
+    else:
+        city_opts = ["All selected cities"] + sorted(store_df["city"].unique().tolist())
+        drill_city = st.selectbox("Drill into city", options=city_opts)
+        view_df = store_df if drill_city == "All selected cities" else store_df[store_df["city"] == drill_city]
+        st.dataframe(
+            view_df[
+                [
+                    "store_id",
+                    "city",
+                    "store_nights",
+                    "orders",
+                    "orders_per_store_night",
+                    "var_c_per_order",
+                    "break_even_per_night",
+                    "total_margin",
+                    "cm_per_order",
+                ]
+            ].sort_values("total_margin", ascending=False),
+            use_container_width=True,
+            hide_index=True,
+        )
+
+    # 4. Interactive scenario sliders (clearly labeled as scenarios, not forecasts)
+    st.subheader("Night Margin Scenarios (Scenarios, Not Forecasts)")
+    st.caption(
+        "Adjust one or more levers relative to the **unfiltered post-launch night baseline** "
+        "(29,343 orders, 896 store-nights, ₹-24.36 CM/order). "
+        "**Night volume scenarios hold per-order variable economics fixed.**"
+    )
+    sc1, sc2, sc3 = st.columns(3)
+    s_store = sc1.slider("Store cost change (%)", -30, 30, 0, step=5)
+    s_rider = sc2.slider("Rider cost change (%)", -30, 30, 0, step=5)
+    s_vol = sc3.slider("Night volume change (%)", -30, 30, 0, step=5)
+
+    wf_static_night = next(r for r in econ_static["waterfall"] if r["is_night"])
+    base_ord = wf_static_night["orders"]
+    base_rev = wf_static_night["net_revenue"]
+    base_rider = wf_static_night["rider_cost"]
+    base_pkg = wf_static_night["packaging_cost"]
+    base_store = wf_static_night["store_cost"]
+
+    per_ord_var = (base_rev - base_rider * (1 + s_rider / 100.0) - base_pkg) / base_ord
+    scen_orders = base_ord * (1 + s_vol / 100.0)
+    scen_store = base_store * (1 + s_store / 100.0)
+    scen_total_margin = scen_orders * per_ord_var - scen_store
+    scen_cm = scen_total_margin / scen_orders
+    scen_be = (scen_store / econ_static["total_store_nights"]) / per_ord_var if per_ord_var > 0 else float("inf")
+
+    m1, m2, m3 = st.columns(3)
+    m1.metric("Scenario Night CM / Order", f"₹{scen_cm:.2f}", delta=f"{scen_cm - wf_static_night['cm_per_order']:+.2f}")
+    m2.metric("Scenario 8-Week Night Margin", f"₹{scen_total_margin:,.0f}")
+    m3.metric("Scenario Break-even / Store-night", f"{scen_be:.2f}")
+
+    # Refund sensitivity reference table
+    st.subheader("Refund Sensitivity (Unfiltered Post-Launch)")
+    st.dataframe(pd.DataFrame(econ_static["refund_sensitivity"]), use_container_width=True, hide_index=True)
+    _cm_disclaimer()
+
+
+def render_customers(filters: dict) -> None:
+    st.title("Customers")
+    st.caption(
+        "Descriptive customer metrics (post-launch W9–W16). "
+        "Note: repeat rate has **no control group or pre-launch night baseline**."
+    )
+    data = dd.query_customers(**filters)
+    if data["active_customers"] == 0:
+        st.warning("No customers match the current filters. Adjust filters or click **Reset filters**.")
+        return
+
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Active Customers (filtered)", f"{data['active_customers']:,}")
+    c2.metric("Night Customers (filtered)", f"{data['night_customers']:,}")
+    c3.metric(
+        "Night Repeat Rate (2+ night orders)",
+        f"{data['night_repeat_pct']:.2f}%" if data["night_repeat_pct"] is not None else "N/A",
+    )
+
+    col_l, col_r = st.columns(2)
+    with col_l:
+        st.subheader("Order Count Distribution (Active Customers)")
+        freq_binned = data["freq_df"]["orders"].clip(upper=15).value_counts().sort_index().reset_index()
+        freq_binned.columns = ["orders_capped_15", "customers"]
+        st.altair_chart(
+            alt.Chart(freq_binned)
+            .mark_bar()
+            .encode(
+                x=alt.X("orders_capped_15:O", title="Orders (15 = 15+)"),
+                y=alt.Y("customers:Q", title="Customers"),
+                tooltip=["orders_capped_15", "customers"],
+            )
+            .properties(height=280),
+            use_container_width=True,
+        )
+    with col_r:
+        st.subheader("Customer Tenure at Launch (Days)")
+        st.altair_chart(
+            alt.Chart(data["tenure_df"])
+            .mark_bar()
+            .encode(
+                x=alt.X("tenure_days:Q", bin=alt.Bin(maxbins=25), title="Tenure (days)"),
+                y=alt.Y("count():Q", title="Customers"),
+            )
+            .properties(height=280),
+            use_container_width=True,
+        )
+
+
+def render_experiment(filters: dict, static: dict) -> None:
+    st.title("Experiment: Free Night Delivery")
+    st.info(
+        "**All precomputed statistics on this page cover all 42,000 assigned customers (zeros included) "
+        "and do NOT change with sidebar filters.** Only the **City** filter highlights cities in the exploratory table below."
+    )
+
+    exp = static["experiment"]
+    rob = static["robustness"]
+    srm = exp["srm"]
+    nf = exp["metrics"]["night_orders_per_user"]
+    vc = exp["metrics"]["var_c_per_user"]
+    tr = exp["trend"]
+
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Assigned Users", f"{srm['n_total']:,}")
+    c2.metric("SRM p-value (50/50 check)", f"{srm['p_value']:.4f}")
+    c3.metric("Night Orders / User Lift", f"+{nf['diff']:.4f}", delta=f"+{nf['lift_pct']:.2f}%")
+    c4.metric("Var Contrib / User Diff", f"₹{vc['diff']:.2f}", delta=f"raw p={vc['p_value']:.4f}")
+
+    # Tenure imbalance note
+    tb = rob["balance"]["tenure_days"]
+    cb = rob["balance"]["city"]
+    ols_nf = rob["tenure_adjusted_ols_hc2"]["night_orders_per_user"]
+    ols_vc = rob["tenure_adjusted_ols_hc2"]["var_c_per_user"]
+    st.warning(
+        f"**Balance / Tenure note:** City balance passes (`p = {cb['p_value']:.4f}`). "
+        f"Tenure shows a small imbalance: free delivery averages **{tb['free_mean']:.2f}** days vs control **{tb['control_mean']:.2f}** days "
+        f"(diff `{tb['diff']:+.2f}` days, `p = {tb['p_value']:.4f}`). "
+        f"Adjusting for tenure with HC2 OLS barely changes the estimates: night orders **`+{ols_nf['coef']:.4f}`** "
+        f"and variable contribution **`₹{ols_vc['coef']:.2f}`**."
+    )
+
+    # Main outcomes table with raw + Holm-adjusted p-values
+    st.subheader("Main Outcomes (Raw & Holm–Bonferroni Adjusted p-values)")
+    holm_df = pd.DataFrame(rob["holm_correction"])
+    holm_df["95% CI"] = holm_df.apply(lambda r: f"[{r['ci_low']:.4f}, {r['ci_high']:.4f}]", axis=1)
+    st.dataframe(
+        holm_df[["outcome", "diff", "95% CI", "raw_p_value", "holm_p_value", "significant_at_0_05"]],
+        use_container_width=True,
+        hide_index=True,
+    )
+    st.caption(
+        "Under 6-outcome Holm correction, **variable contribution per user** moves from raw `p = 0.0140` "
+        "to adjusted `p = 0.0559` (borderline / weaker than the frequency lift)."
+    )
+
+    # Weekly lift chart
+    st.subheader("Weekly Night-Order Lift (Post-launch Weeks 1–8)")
+    wk_df = static["weekly_df"].copy()
+    wk_chart = (
+        alt.Chart(wk_df)
+        .mark_line(point=True)
+        .encode(
+            x=alt.X("week:O", title="Post-launch week (1 = W9 overall, 8 = W16 overall)"),
+            y=alt.Y("lift_pct:Q", title="Night-order lift (%)"),
+            tooltip=["week", "free_per_user", "control_per_user", "diff", "lift_pct", "p_value"],
+        )
+        .properties(height=300)
+    )
+    zero = alt.Chart(pd.DataFrame({"y": [0]})).mark_rule(strokeDash=[4, 4], color="gray").encode(y="y:Q")
+    st.altair_chart(wk_chart + zero, use_container_width=True)
+    st.caption(
+        f"Clustered trend test (`treatment × week` with week FE, clustered by `customer_id`): "
+        f"slope = **`{tr['slope']:.4f}`** orders/user/week (95% CI `[{tr['ci_low']:.4f}, {tr['ci_high']:.4f}]`, `p = {tr['p_value']:.2e}`)."
+    )
+
+    # Exploratory city results
+    st.subheader("Experiment Effect by City (Exploratory)")
+    st.caption(
+        "Uses **customer's city** (`customers.city`) as denominator. Labelled **exploratory** — "
+        "joint `treatment × city` interaction tests (HC2) are **not** significant at α=0.05."
+    )
+    sel_cities = filters["cities"]
+    city_rows = []
+    for c in rob["city_effects_exploratory"]:
+        if sel_cities is not None and len(sel_cities) == 0:
+            continue
+        if sel_cities is not None and c["city"] not in sel_cities:
+            continue
+        nf_c = c["night_orders"]
+        vc_c = c["var_c_per_user"]
+        city_rows.append(
+            {
+                "City": c["city"],
+                "Label": "Exploratory",
+                "n (free / ctrl)": f"{c['n_free']:,} / {c['n_control']:,}",
+                "Night Orders Diff": nf_c["diff"],
+                "Night Orders 95% CI": f"[{nf_c['ci_low']:.4f}, {nf_c['ci_high']:.4f}]",
+                "Var Contrib Diff (₹)": round(vc_c["diff"], 2),
+                "Var Contrib 95% CI": f"[₹{vc_c['ci_low']:.2f}, ₹{vc_c['ci_high']:.2f}]",
+            }
+        )
+    if city_rows:
+        st.dataframe(pd.DataFrame(city_rows), use_container_width=True, hide_index=True)
+    else:
+        st.warning("No cities selected in the sidebar.")
+    it_nf = rob["city_interaction_tests"]["night_orders_per_user"]
+    it_vc = rob["city_interaction_tests"]["var_c_per_user"]
+    st.caption(
+        f"Joint `treatment × city` interaction (HC2): "
+        f"night orders `chi2 = {it_nf['chi2_stat']:.3f}`, `p = {it_nf['p_value']:.4f}` | "
+        f"var contrib `chi2 = {it_vc['chi2_stat']:.3f}`, `p = {it_vc['p_value']:.4f}`."
+    )
+    _cm_disclaimer()
+
+
+def render_data_quality(static: dict) -> None:
+    st.title("Data Quality & Definitions")
+    st.markdown(static["data_quality_md"])
+    with st.expander("View all 12 SQL answers (outputs/answers.md)"):
+        st.markdown(static["answers_md"])
+
+
+def main() -> None:
+    meta = get_filter_meta()
+    static = get_static()
+    page, filters = render_sidebar(meta)
+
+    if page == "Overview":
+        render_overview(filters)
+    elif page == "Economics":
+        render_economics(filters, static)
+    elif page == "Customers":
+        render_customers(filters)
+    elif page == "Experiment":
+        render_experiment(filters, static)
+    elif page == "Data Quality":
+        render_data_quality(static)
+
+
+if __name__ == "__main__":
+    main()
