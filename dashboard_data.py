@@ -73,6 +73,7 @@ def build_filter_metadata() -> dict:
 
 
 def _where_clauses(
+    con: duckdb.DuckDBPyConnection,
     cities: Sequence[str] | None = None,
     stores: Sequence[str] | None = None,
     week_range: tuple[int, int] = (1, 16),
@@ -112,16 +113,22 @@ def _where_clauses(
     if hours is not None:
         if len(hours) == 0:
             clauses.append("1 = 0")
-        elif len(hours) < 24:
-            clauses.append(f"hr IN ({_sql_list_int(hours)})")
-            uses_allocated = True
+        else:
+            available_hours = {int(r[0]) for r in con.execute("SELECT DISTINCT hr FROM fact").fetchall()}
+            if set(int(h) for h in hours) < available_hours:
+                clauses.append(f"hr IN ({_sql_list_int(hours)})")
+                uses_allocated = True
 
     if groups is not None:
         if len(groups) == 0:
             clauses.append("1 = 0")
-        elif len(groups) < 2:
-            clauses.append(f"experiment_group IN ({_sql_list_str(groups)})")
-            uses_allocated = True
+        else:
+            available_groups = {
+                r[0] for r in con.execute("SELECT DISTINCT experiment_group FROM assignment").fetchall()
+            }
+            if set(groups) < available_groups:
+                clauses.append(f"experiment_group IN ({_sql_list_str(groups)})")
+                uses_allocated = True
 
     return clauses, uses_allocated
 
@@ -165,7 +172,7 @@ def query_overview(
     """Query Overview KPIs and weekly order trend from app_data/."""
     con = connect_app_data()
     clauses_all, uses_alloc = _where_clauses(
-        cities, stores, week_range, period, hours, groups, since_launch_only=False
+        con, cities, stores, week_range, period, hours, groups, since_launch_only=False
     )
     where_all = " AND ".join(clauses_all) if clauses_all else "1 = 1"
 
@@ -190,7 +197,7 @@ def query_overview(
 
     # Since-launch metrics (matching answers.md definitions when unfiltered)
     clauses_sl, _ = _where_clauses(
-        cities, stores, week_range, period, hours, groups, since_launch_only=True
+        con, cities, stores, week_range, period, hours, groups, since_launch_only=True
     )
     where_sl = " AND ".join(clauses_sl) if clauses_sl else "1 = 1"
     sl_row = con.execute(
@@ -261,7 +268,7 @@ def query_economics(
     """Query filtered Economics waterfall, hourly, city, and store tables."""
     con = connect_app_data()
     clauses, uses_alloc = _where_clauses(
-        cities, stores, week_range, period, hours, groups, since_launch_only=True
+        con, cities, stores, week_range, period, hours, groups, since_launch_only=True
     )
     where_sql = " AND ".join(clauses) if clauses else "1 = 1"
     fixed_rate = float(
@@ -413,7 +420,7 @@ def query_customers(
     """Query descriptive customer repeat and frequency metrics."""
     con = connect_app_data()
     clauses, _ = _where_clauses(
-        cities, stores, week_range, period, hours, groups, since_launch_only=True
+        con, cities, stores, week_range, period, hours, groups, since_launch_only=True
     )
     where_sql = " AND ".join(clauses) if clauses else "1 = 1"
 

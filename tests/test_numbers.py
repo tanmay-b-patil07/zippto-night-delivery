@@ -509,3 +509,63 @@ def test_phase5_dashboard_unfiltered_and_filter_rules():
     # Unfiltered Customers matches Q8
     cu = dd.query_customers()
     assert cu["night_repeat_pct"] == 85.72
+
+
+# ---------------------------------------------------------------------------
+# Phase 5.1 AppTest & scenario checks
+# ---------------------------------------------------------------------------
+
+
+def test_phase5_1_apptest_defaults_and_reset():
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_file(str(PROJECT_ROOT / "app.py"), default_timeout=30)
+    at.run()
+    assert not at.exception
+
+    # Switch to Economics page with default sidebar filters (all 22 available hours)
+    page_radio = next(r for r in at.sidebar.radio if r.label == "Page")
+    page_radio.set_value("Economics").run()
+    assert not at.exception
+
+    # Must use grid mode, show 32.75 actual orders/store-night, and show NO allocation banner
+    assert all("allocated" not in i.value.lower() for i in at.info)
+    metric_map = {m.label: m.value for m in at.metric}
+    assert "Night Store Cost (grid)" in metric_map
+    assert metric_map["Actual Orders / Store-night"] == "32.75"
+    assert metric_map["Scenario Night CM / Order"] == "-₹24.36"
+    # No -0.00 delta badge on scenario metric
+    scen_metric = next(m for m in at.metric if m.label == "Scenario Night CM / Order")
+    assert scen_metric.delta == ""
+
+    # Refund sensitivity table must not include is_night column
+    refund_df = at.dataframe[-1].value
+    assert "is_night" not in refund_df.columns
+
+    # Filter to one experiment group -> should switch to allocated mode with banner
+    grp_ms = next(ms for ms in at.sidebar.multiselect if ms.label == "Experiment group")
+    grp_ms.set_value(["free_delivery"]).run()
+    assert not at.exception
+    assert any("allocated" in i.value.lower() for i in at.info)
+
+    # Click Reset filters -> must restore grid mode, 32.75, and no allocation banner
+    reset_btn = next(b for b in at.sidebar.button if b.label == "Reset filters")
+    reset_btn.click().run()
+    assert not at.exception
+    assert all("allocated" not in i.value.lower() for i in at.info)
+    metric_map_after = {m.label: m.value for m in at.metric}
+    assert "Night Store Cost (grid)" in metric_map_after
+    assert metric_map_after["Actual Orders / Store-night"] == "32.75"
+
+
+def test_phase5_1_scenario_minus_20_store_and_rider():
+    import json
+
+    econ = json.loads((PROJECT_ROOT / "outputs" / "economics.json").read_text(encoding="utf-8"))
+    night = next(r for r in econ["waterfall"] if r["is_night"])
+    base_ord = night["orders"]
+    per_ord_var = (night["net_revenue"] - night["rider_cost"] * 0.8 - night["packaging_cost"]) / base_ord
+    scen_store = night["store_cost"] * 0.8
+    scen_cm = (base_ord * per_ord_var - scen_store) / base_ord
+    # Confirm about +₹1.3 per order
+    assert abs(scen_cm - 1.3) < 0.05

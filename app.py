@@ -224,6 +224,14 @@ def render_sidebar(meta: dict) -> tuple[str, dict]:
     return page, filters
 
 
+def _fmt_inr(value: float, decimals: int = 2) -> str:
+    """Format INR values cleanly with negative sign before the rupee symbol (-₹)."""
+    if abs(value) < 10 ** (-decimals) / 2:
+        value = 0.0
+    sign = "-" if value < 0 else ""
+    return f"{sign}₹{abs(value):,.{decimals}f}"
+
+
 def _cm_disclaimer() -> None:
     st.caption(
         "**Note:** Contribution margin is **not** net profit — it excludes overhead, tech, marketing, "
@@ -246,16 +254,16 @@ def render_overview(filters: dict) -> None:
         st.info("Selected weeks are entirely **pre-launch (W1–W8)**. Post-launch KPIs appear for W9–W16.")
     else:
         c2.metric("Night Share (since launch)", f"{data['night_share_pct']:.2f}%")
-        c3.metric("Net GMV (since launch)", f"₹{data['net_gmv']:,.2f}")
+        c3.metric("Net GMV (since launch)", _fmt_inr(data["net_gmv"]))
         c4.metric(
             f"CM / Order ({'allocated' if data['store_cost_mode'] == 'allocated' else 'grid'})",
-            f"₹{data['cm_per_order']:.2f}",
+            _fmt_inr(data["cm_per_order"]),
         )
         c5, c6, c7, c8 = st.columns(4)
-        c5.metric("AOV (since launch)", f"₹{data['aov']:.2f}")
+        c5.metric("AOV (since launch)", _fmt_inr(data["aov"]))
         c6.metric("On-time % (since launch)", f"{data['on_time_pct']:.2f}%")
         c7.metric("Refund Rate (since launch)", f"{data['refund_rate_pct']:.2f}%")
-        c8.metric("Store Cost Subtracted", f"₹{data['store_cost']:,.0f}")
+        c8.metric("Store Cost Subtracted", _fmt_inr(data["store_cost"], 0))
         if data["store_cost_mode"] == "allocated":
             st.info(
                 "Hour or experiment-group filter is active: store cost uses the **precomputed allocation** "
@@ -266,16 +274,25 @@ def render_overview(filters: dict) -> None:
     wk_df = data["weekly_df"]
     chart = (
         alt.Chart(wk_df)
-        .mark_bar()
+        .mark_bar(size=22)
         .encode(
-            x=alt.X("week:O", title="Week (1–8 pre-launch, 9–16 post-launch)"),
+            x=alt.X(
+                "week:Q",
+                title="Week (1–8 pre-launch, 9–16 post-launch)",
+                scale=alt.Scale(domain=[0.5, 16.5]),
+                axis=alt.Axis(values=list(range(1, 17)), format="d"),
+            ),
             y=alt.Y("orders:Q", title="Delivered orders"),
             color=alt.Color("band:N", title="Band"),
             tooltip=["week", "phase", "band", "orders"],
         )
         .properties(height=340)
     )
-    rule = alt.Chart(pd.DataFrame({"week": [9]})).mark_rule(strokeDash=[4, 4], color="red").encode(x="week:O")
+    rule = (
+        alt.Chart(pd.DataFrame({"week": [8.5]}))
+        .mark_rule(strokeDash=[4, 4], color="red", strokeWidth=2)
+        .encode(x="week:Q")
+    )
     st.altair_chart(chart + rule, use_container_width=True)
     _cm_disclaimer()
 
@@ -317,10 +334,10 @@ def render_economics(filters: dict, static: dict) -> None:
             else None
         )
         c1, c2, c3, c4 = st.columns(4)
-        c1.metric("Night Variable Contrib", f"₹{n_vc:,.0f}")
+        c1.metric("Night Variable Contrib", _fmt_inr(n_vc, 0))
         c2.metric(
             f"Night Store Cost ({data['store_cost_mode']})",
-            f"₹{n_sc:,.0f}",
+            _fmt_inr(n_sc, 0),
         )
         c3.metric("Break-even Orders / Store-night", f"{be_orders:.2f}")
         c4.metric(
@@ -412,7 +429,7 @@ def render_economics(filters: dict, static: dict) -> None:
     st.subheader("Night Margin Scenarios (Scenarios, Not Forecasts)")
     st.caption(
         "Adjust one or more levers relative to the **unfiltered post-launch night baseline** "
-        "(29,343 orders, 896 store-nights, ₹-24.36 CM/order). "
+        f"(29,343 orders, 896 store-nights, {_fmt_inr(-24.36)} CM/order). "
         "**Night volume scenarios hold per-order variable economics fixed.**"
     )
     sc1, sc2, sc3 = st.columns(3)
@@ -434,14 +451,20 @@ def render_economics(filters: dict, static: dict) -> None:
     scen_cm = scen_total_margin / scen_orders
     scen_be = (scen_store / econ_static["total_store_nights"]) / per_ord_var if per_ord_var > 0 else float("inf")
 
+    delta_cm = scen_cm - wf_static_night["cm_per_order"]
     m1, m2, m3 = st.columns(3)
-    m1.metric("Scenario Night CM / Order", f"₹{scen_cm:.2f}", delta=f"{scen_cm - wf_static_night['cm_per_order']:+.2f}")
-    m2.metric("Scenario 8-Week Night Margin", f"₹{scen_total_margin:,.0f}")
+    m1.metric(
+        "Scenario Night CM / Order",
+        _fmt_inr(scen_cm),
+        delta=None if abs(delta_cm) < 0.005 else f"{delta_cm:+.2f}",
+    )
+    m2.metric("Scenario 8-Week Night Margin", _fmt_inr(scen_total_margin, 0))
     m3.metric("Scenario Break-even / Store-night", f"{scen_be:.2f}")
 
-    # Refund sensitivity reference table
+    # Refund sensitivity reference table (drop is_night column)
     st.subheader("Refund Sensitivity (Unfiltered Post-Launch)")
-    st.dataframe(pd.DataFrame(econ_static["refund_sensitivity"]), use_container_width=True, hide_index=True)
+    sens_df = pd.DataFrame(econ_static["refund_sensitivity"]).drop(columns=["is_night"], errors="ignore")
+    st.dataframe(sens_df, use_container_width=True, hide_index=True)
     _cm_disclaimer()
 
 
@@ -512,7 +535,11 @@ def render_experiment(filters: dict, static: dict) -> None:
     c1.metric("Assigned Users", f"{srm['n_total']:,}")
     c2.metric("SRM p-value (50/50 check)", f"{srm['p_value']:.4f}")
     c3.metric("Night Orders / User Lift", f"+{nf['diff']:.4f}", delta=f"+{nf['lift_pct']:.2f}%")
-    c4.metric("Var Contrib / User Diff", f"₹{vc['diff']:.2f}", delta=f"raw p={vc['p_value']:.4f}")
+    c4.metric("Var Contrib / User Diff", _fmt_inr(vc["diff"]))
+    st.caption(
+        f"Var contrib / user: raw Welch `p = {vc['p_value']:.4f}`, "
+        f"6-outcome Holm-adjusted `p = {next(h['holm_p_value'] for h in rob['holm_correction'] if h['outcome'] == 'var_c_per_user'):.4f}`."
+    )
 
     # Tenure imbalance note
     tb = rob["balance"]["tenure_days"]
@@ -524,7 +551,7 @@ def render_experiment(filters: dict, static: dict) -> None:
         f"Tenure shows a small imbalance: free delivery averages **{tb['free_mean']:.2f}** days vs control **{tb['control_mean']:.2f}** days "
         f"(diff `{tb['diff']:+.2f}` days, `p = {tb['p_value']:.4f}`). "
         f"Adjusting for tenure with HC2 OLS barely changes the estimates: night orders **`+{ols_nf['coef']:.4f}`** "
-        f"and variable contribution **`₹{ols_vc['coef']:.2f}`**."
+        f"and variable contribution **`{_fmt_inr(ols_vc['coef'])}`**."
     )
 
     # Main outcomes table with raw + Holm-adjusted p-values
@@ -584,7 +611,7 @@ def render_experiment(filters: dict, static: dict) -> None:
                 "Night Orders Diff": nf_c["diff"],
                 "Night Orders 95% CI": f"[{nf_c['ci_low']:.4f}, {nf_c['ci_high']:.4f}]",
                 "Var Contrib Diff (₹)": round(vc_c["diff"], 2),
-                "Var Contrib 95% CI": f"[₹{vc_c['ci_low']:.2f}, ₹{vc_c['ci_high']:.2f}]",
+                "Var Contrib 95% CI": f"[{_fmt_inr(vc_c['ci_low'])}, {_fmt_inr(vc_c['ci_high'])}]",
             }
         )
     if city_rows:

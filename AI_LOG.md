@@ -42,3 +42,9 @@ Chronological log of AI-assisted work, verification steps, and any issues encoun
 - **Asked:** Build the 5-page Streamlit dashboard (`Overview`, `Economics`, `Customers`, `Experiment`, `Data Quality`) reading only `app_data/`, with active/disabled filter handling, safe `store_cost` allocation rules, scenario sliders, pre-launch labels, empty-selection safety, and contribution margin disclaimer.
 - **Returned:** Created `dashboard_data.py` (pure DuckDB query layer), expanded `app.py` to all 5 pages with Altair charts (keeping `load_kpis()` intact), and added `test_phase5_dashboard_unfiltered_and_filter_rules()` to `tests/test_numbers.py`.
 - **Checks:** Verified unfiltered dashboard numbers match `answers.md`, city-only filter subtracts matching `store_nights` grid, group filter uses precomputed `store_cost` allocation, and empty selections return cleanly.
+
+## Phase 5.1 — Filter Bug Fix, UI Polish & AppTest (2026-12-26)
+
+- **Bug found:** With default sidebar values, `dashboard_data._where_clauses()` compared `len(hours) < 24`, but `fact.parquet` only has 22 hours (no 04:00 or 05:00 orders), so default Economics wrongly triggered `allocated` mode.
+- **Fix:** Compare selected `hours` and `groups` against the distinct values actually available in `fact` / `assignment`. Added `_fmt_inr()` for `-₹` formatting, removed arrows/green badges from the Experiment p-value metric and zero scenario delta (`-0.00`), moved the weekly launch line to `x = 8.5` (between W8 and W9), and dropped `is_night` from the Refund Sensitivity table.
+- **Checks:** Added `test_phase5_1_apptest_defaults_and_reset()` (Streamlit `AppTest` verifying default grid mode, `32.75`, no allocation banner, and Reset restoring it) and `test_phase5_1_scenario_minus_20_store_and_rider()` (confirming about `+₹1.3` per order).
