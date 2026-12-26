@@ -105,3 +105,163 @@ def test_no_orphan_refunds(db):
         """
     ).fetchone()[0]
     assert actual == 0
+
+
+# ---------------------------------------------------------------------------
+# Phase 2 gates (computed directly from sql/clean.sql + sql/questions.sql)
+# ---------------------------------------------------------------------------
+
+
+def test_q2_net_gmv_by_city(db):
+    rows = db.execute(
+        """
+        SELECT city, round(sum(gmv - refund_gmv), 2) AS net_gmv
+        FROM fact WHERE since_launch GROUP BY 1 ORDER BY 2 DESC
+        """
+    ).fetchall()
+    assert rows == [
+        ("Bengaluru", 32_123_771.74),
+        ("Mumbai", 29_164_027.49),
+        ("Gurugram", 17_017_372.66),
+        ("Hyderabad", 16_815_852.52),
+    ]
+
+
+def test_q3_night_share(db):
+    actual = db.execute(
+        "SELECT round(100 * avg(is_night::INT), 2) FROM fact WHERE since_launch"
+    ).fetchone()[0]
+    assert actual == 16.89
+
+
+def test_q4_q5_aov_and_on_time(db):
+    rows = db.execute(
+        """
+        SELECT is_night, round(avg(gmv), 2) AS aov,
+               round(100 * avg((delivered_minutes <= promised_minutes)::INT), 2) AS on_time
+        FROM fact WHERE since_launch GROUP BY 1 ORDER BY 1
+        """
+    ).fetchall()
+    assert rows == [
+        (False, 575.30, 66.58),
+        (True, 475.08, 80.31),
+    ]
+
+
+def test_q6_contribution_margin_per_order(db):
+    rows = db.execute(
+        """
+        WITH v AS (
+            SELECT is_night, sum(net_revenue - rider_cost - packaging_cost) AS var_c, count(*) AS n
+            FROM fact WHERE since_launch GROUP BY 1
+        )
+        SELECT is_night, round((var_c - CASE WHEN is_night THEN
+                 (SELECT count(*) FROM store_nights)
+                 * (SELECT night_store_cost_per_store_per_night_inr FROM cost)
+                 ELSE 0 END) / n, 2) AS cm_per_order
+        FROM v ORDER BY 1
+        """
+    ).fetchall()
+    assert rows == [
+        (False, 94.88),
+        (True, -24.36),
+    ]
+
+
+def test_q7_city_night_margin(db):
+    rows = db.execute(
+        """
+        WITH v AS (
+            SELECT city, sum(net_revenue - rider_cost - packaging_cost) AS var_c, count(*) AS n
+            FROM fact WHERE since_launch AND is_night GROUP BY 1
+        ),
+        f AS (SELECT city, count(*) * 2300.0 AS fixed FROM store_nights GROUP BY 1)
+        SELECT city, round((var_c - fixed) / n, 2) AS cm
+        FROM v JOIN f USING (city) ORDER BY cm
+        """
+    ).fetchall()
+    assert rows[0] == ("Hyderabad", -54.67)
+    assert rows == [
+        ("Hyderabad", -54.67),
+        ("Gurugram", -53.49),
+        ("Mumbai", -12.34),
+        ("Bengaluru", -4.69),
+    ]
+
+
+def test_q8_night_repeat_rate(db):
+    actual = db.execute(
+        """
+        SELECT round(100 * avg((n >= 2)::INT), 2) FROM (
+            SELECT customer_id, count(*) AS n
+            FROM fact WHERE since_launch AND is_night GROUP BY 1
+        )
+        """
+    ).fetchone()[0]
+    assert actual == 85.72
+
+
+def test_q9_refund_rate(db):
+    rows = db.execute(
+        """
+        SELECT is_night, round(100 * sum(refund_gmv) / sum(gmv), 2)
+        FROM fact WHERE since_launch GROUP BY 1 ORDER BY 1
+        """
+    ).fetchall()
+    assert rows == [
+        (False, 1.81),
+        (True, 2.72),
+    ]
+
+
+def test_q12_experiment_night_orders_per_user(db):
+    row = db.execute(
+        """
+        WITH n AS (
+            SELECT customer_id, count(*) AS k
+            FROM fact WHERE since_launch AND is_night GROUP BY 1
+        ),
+        g AS (
+            SELECT experiment_group, sum(coalesce(k, 0)) * 1.0 / count(*) AS per_user
+            FROM assignment LEFT JOIN n USING (customer_id) GROUP BY 1
+        )
+        SELECT round(f.per_user, 4) AS free, round(c.per_user, 4) AS control,
+               round(100 * (f.per_user / c.per_user - 1), 2) AS lift_pct
+        FROM g f, g c
+        WHERE f.experiment_group = 'free_delivery' AND c.experiment_group = 'control'
+        """
+    ).fetchone()
+    assert row == (0.7467, 0.6501, 14.85)
+
+
+def test_app_data_parquet_matches_fact():
+    app_data = PROJECT_ROOT / "app_data"
+    con = duckdb.connect(":memory:")
+    fact_count = con.execute(
+        f"SELECT count(*) FROM read_parquet('{(app_data / 'fact.parquet').as_posix()}')"
+    ).fetchone()[0]
+    sn_count = con.execute(
+        f"SELECT count(*) FROM read_parquet('{(app_data / 'store_nights.parquet').as_posix()}')"
+    ).fetchone()[0]
+    asg_count = con.execute(
+        f"SELECT count(*) FROM read_parquet('{(app_data / 'assignment.parquet').as_posix()}')"
+    ).fetchone()[0]
+    con.close()
+    assert fact_count == 316_981
+    assert sn_count == 896
+    assert asg_count == 42_000
+
+
+def test_app_load_kpis():
+    import sys
+
+    sys.path.insert(0, str(PROJECT_ROOT))
+    import app
+
+    kpis = app.load_kpis()
+    assert kpis == {
+        "delivered_orders": 316_981,
+        "night_share_pct": 16.89,
+        "night_cm_per_order": -24.36,
+        "lift_pct": 14.85,
+    }

@@ -12,3 +12,9 @@ Chronological log of AI-assisted work, verification steps, and any issues encoun
   - Inline PowerShell `python -c` audit snippet hit a PowerShell quoting parser error on single quotes inside escaped double quotes; switched to a standalone audit script in the conversation scratch directory.
   - Confirmed trap from `PLAN.md`: refund timestamps extend to `2026-11-23 05:03:47` IST while the last delivered non-test order is `2026-11-22 23:59:33` IST, so basing `store_nights` on delivered orders correctly gives `896` store-nights.
   - Confirmed duplicate trap: `1,547` of the `3,702` duplicated order IDs have mixed `source_system` values.
+
+## Phase 2 — Answers & Deploy Skeleton (2026-12-26)
+
+- **Asked:** Run `sql/questions.sql`, write `outputs/answers.md` with each answer beside its query, build `app_data/*.parquet` via `build.py`, and create a minimal `app.py` showing four KPIs from `app_data/`.
+- **Returned:** Created `outputs/answers.md`, `build.py`, `app_data/*.parquet`, and minimal `app.py` (reads only `app_data/`). Added Phase 2 gate assertions to `tests/test_numbers.py`.
+- **Checks:** All 12 answers reproduced the Phase 2 gates exactly. Installed `streamlit` into `.venv` and pinned it in `requirements.txt`.
