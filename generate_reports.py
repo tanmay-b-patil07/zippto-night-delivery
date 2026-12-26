@@ -35,6 +35,7 @@ pdfmetrics.registerFont(TTFont(FONT_REG, r"C:\Windows\Fonts\segoeui.ttf"))
 pdfmetrics.registerFont(TTFont(FONT_BOLD, r"C:\Windows\Fonts\segoeuib.ttf"))
 pdfmetrics.registerFont(TTFont(FONT_MONO, r"C:\Windows\Fonts\consola.ttf"))
 
+LIVE_URL = "https://zippto-night-delivery-8j9mrhc5kbtqfk5tywwq43.streamlit.app/"
 NAVY = colors.HexColor("#102A43")
 SLATE = colors.HexColor("#334E68")
 ACCENT = colors.HexColor("#C81E1E")
@@ -152,7 +153,7 @@ def build_cfo_memo(data: dict) -> Path:
 
     story = [
         Paragraph("DECISION MEMO &nbsp;|&nbsp; ZIPPTO NIGHT OWL", s["kicker"]),
-        Paragraph("Stop Blanket Free Night Delivery; Trial Consolidated Stores With a Stop Rule", s["title"]),
+        Paragraph("End the Free Night Delivery Offer; Trial Consolidated Stores With a Stop Rule", s["title"]),
         Paragraph("To: CFO &nbsp;&nbsp;|&nbsp;&nbsp; Date: 26 Dec 2026 &nbsp;&nbsp;|&nbsp;&nbsp; Window: 28 Sep – 22 Nov 2026 (8 post-launch weeks, 4 cities)", s["meta"]),
         HRFlowable(width="100%", thickness=1, color=NAVY, spaceAfter=5),
     ]
@@ -160,7 +161,7 @@ def build_cfo_memo(data: dict) -> Path:
     # Decision box (first!)
     decision_box = Table(
         [[Paragraph(
-            "<b>DECISION:</b> End blanket free night delivery immediately. Replace the current 16-store night footprint "
+            "<b>DECISION:</b> End the free night delivery offer (given to the test group) and do not roll it out. Replace the current 16-store night footprint "
             "with a <b>proposed 6-week, time-limited trial</b> of fewer consolidated night stores per city and a pre-agreed "
             "stop rule. <i>(Both consolidation and the stop rule are proposals to test, not proven savings.)</i>",
             s["callout"],
@@ -210,8 +211,9 @@ def build_cfo_memo(data: dict) -> Path:
     story.append(Paragraph(
         f"Ending free delivery alone will not fix nights: waived fees total <b>₹3.94 lakh</b> "
         f"(<b>₹{econ['waived_fees_per_night_order_inr']:.2f}</b>/night order). Adding them back with volume held fixed still leaves about -₹10.94/order. "
+        f"Closing night service would have avoided the <b>₹7.15 lakh loss</b> over 8 weeks, assuming no other business is lost. "
         f"In single-lever sensitivity, even a <b>-20% store cost</b> (-₹10.32/order), <b>-20% rider cost</b> (-₹12.76/order), "
-        f"or <b>+20% night volume</b> (-₹12.66/order) stays negative. Only combining <b>-20% store and -20% rider cost</b> reaches roughly <b>+₹1.28/order</b>.",
+        f"or <b>+20% night volume</b> (-₹12.66/order) stays negative. Of the scenarios tested, combining <b>-20% store and -20% rider cost</b> reaches roughly <b>+₹1.28/order</b>.",
         s["body"],
     ))
 
@@ -260,11 +262,13 @@ def build_cfo_memo(data: dict) -> Path:
         pad_v=3.2,
     ))
     story.append(Paragraph(
-        "*Arithmetic upper bound: floor(city orders per night ÷ 50.14). Assumes <b>zero demand loss</b>.",
+        "*Arithmetic upper bound: floor(city orders per night ÷ 50.14). Assumes <b>zero demand loss</b>. "
+        "With 3 stores, <b>Mumbai</b> tolerates only about <b>4.5%</b> demand loss and <b>Bengaluru</b> about <b>17%</b> "
+        "(using city-specific var. contrib/order: ₹45.08 Mumbai, ₹46.47 Bengaluru).",
         s["small"],
     ))
-    story += [Spacer(1, 3)]
-    story.append(Paragraph("• <b>Proposal 1 — End blanket free delivery:</b> Keep targeted promo tests only if variable contribution per user turns positive.", s["bullet"]))
+    story += [Spacer(1, 2.5)]
+    story.append(Paragraph("• <b>Proposal 1 — End the free night delivery offer (given to the test group) and do not roll it out:</b> do not reintroduce it without a new test showing higher contribution per user.", s["bullet"]))
     story.append(Paragraph("• <b>Proposal 2 — Consolidate night stores (6-week trial):</b> Test fewer night stores per city (Bengaluru/Mumbai up to 3 stores; Gurugram/Hyderabad at most 1 store — or suspend if 1 store cannot hit SLA). Pair with a small night fee or basket minimum.", s["bullet"]))
     story.append(Paragraph("• <b>Proposal 3 — Stop rule:</b> Close night service in any city whose consolidated stores remain below break-even (50.14 orders/store-night at current var. contrib) after the 6-week trial.", s["bullet"]))
 
@@ -299,7 +303,7 @@ def build_full_report(data: dict) -> Path:
         Spacer(1, 18),
         Paragraph("INDIA AI OPEN &nbsp;|&nbsp; ZIPPTO NIGHT OWL ANALYSIS", s["kicker"]),
         Paragraph("Night Delivery Unit Economics &amp; Free-Delivery Experiment", s["title"]),
-        Paragraph("Data window: 3 Aug – 22 Nov 2026 (W1–W8 pre-launch, W9–W16 post-launch) &nbsp;|&nbsp; Source of truth: DuckDB SQL in <b>sql/</b>", s["meta"]),
+        Paragraph(f"Data window: 3 Aug – 22 Nov 2026 (W1–W8 pre-launch, W9–W16 post-launch) &nbsp;|&nbsp; Metrics: DuckDB SQL (<b>sql/</b>) &nbsp;|&nbsp; Live dashboard: <link href='{LIVE_URL}' color='#1D4ED8'>{LIVE_URL}</link>", s["meta"]),
         HRFlowable(width="100%", thickness=1.5, color=NAVY, spaceAfter=12),
         Paragraph("1. Problem Statement", s["h2"]),
         Paragraph(
@@ -324,7 +328,7 @@ def build_full_report(data: dict) -> Path:
             s["bullet"],
         ),
         Paragraph(
-            "• <b>Recommendation:</b> End blanket free night delivery and test consolidated night stores in a time-limited 6-week trial "
+            "• <b>Recommendation:</b> End the free night delivery offer (given to the test group) and do not roll it out. Test consolidated night stores in a time-limited 6-week trial "
             "with a break-even stop rule (both labelled as proposals). Note: <i>contribution margin is not net profit</i>.",
             s["bullet"],
         ),
@@ -446,11 +450,59 @@ def build_full_report(data: dict) -> Path:
         pad_v=3,
     ))
     story.append(Paragraph(
-        "*Night volume scenarios hold per-order variable economics fixed. Combining -20% store cost and -20% rider cost yields roughly +₹1.28/order.",
+        "*Night volume scenarios hold per-order variable economics fixed. Of the scenarios tested, combining -20% store cost and -20% rider cost yields roughly +₹1.28/order.",
         s["small"],
     ))
 
-    # Page 4: Experiment & Robustness
+    # Page 4: City Day/Night & Hourly Margin Tables
+    story.append(PageBreak())
+    story.append(Paragraph("5b. City Day/Night &amp; Hourly Margin Tables (Post-Launch W9–W16)", s["h2"]))
+    story.append(Paragraph("City Margin (Day &amp; Night)", s["h3"]))
+    city_dn_rows = [
+        [
+            r["city"],
+            r["period"],
+            f"{r['orders']:,}",
+            _fmt_inr(r["variable_contribution"]),
+            _fmt_inr(r["store_cost"]),
+            _fmt_inr(r["total_margin"]),
+            _fmt_inr(r["cm_per_order"]),
+        ]
+        for r in sorted(econ["by_city"], key=lambda x: (x["city"], x["is_night"]))
+    ]
+    story.append(_styled_table(
+        ["City", "Period", "Orders", "Var Contrib", "Store Cost", "Total Margin", "CM / Order"],
+        city_dn_rows,
+        [w * 0.16, w * 0.10, w * 0.11, w * 0.17, w * 0.15, w * 0.17, w * 0.14],
+        s,
+        right_cols={2, 3, 4, 5, 6},
+        pad_v=2.8,
+    ))
+
+    story.append(Paragraph("Margin by Hour (IST, Since Launch — Allocated Store Cost for Hours 0–3)", s["h3"]))
+    hr_rows = [
+        [
+            f"{int(r['hr']):02d}:00",
+            "Night" if r["is_night"] else "Day",
+            f"{r['orders']:,}",
+            _fmt_inr(r["net_revenue"]),
+            _fmt_inr(r["rider_cost"]),
+            _fmt_inr(r["packaging_cost"]),
+            _fmt_inr(r["store_cost"]),
+            _fmt_inr(r["cm_per_order"]),
+        ]
+        for r in econ["hourly"]
+    ]
+    story.append(_styled_table(
+        ["Hour (IST)", "Band", "Orders", "Net Rev", "Rider Cost", "Packaging", "Store Cost", "CM / Order"],
+        hr_rows,
+        [w * 0.10, w * 0.08, w * 0.10, w * 0.16, w * 0.15, w * 0.14, w * 0.15, w * 0.12],
+        s,
+        right_cols={2, 3, 4, 5, 6, 7},
+        pad_v=2.1,
+    ))
+
+    # Page 5: Experiment & Robustness
     story.append(PageBreak())
     story.append(Paragraph("6. Free-Delivery Experiment &amp; Robustness Checks", s["h2"]))
     story.append(Paragraph(
@@ -539,7 +591,7 @@ def build_full_report(data: dict) -> Path:
     ))
 
     story.append(Paragraph("7. Recommendation &amp; Limitations", s["h2"]))
-    story.append(Paragraph("• <b>Decision:</b> Stop blanket free night delivery. Run a proposed 6-week consolidated night-store trial with a pre-agreed break-even stop rule.", s["bullet"]))
+    story.append(Paragraph("• <b>Decision:</b> End the free night delivery offer (given to the test group) and do not roll it out. Run a proposed 6-week consolidated night-store trial with a pre-agreed break-even stop rule.", s["bullet"]))
     story.append(Paragraph("• <b>Untested assumptions:</b> Consolidation assumes demand moves cleanly to remaining stores and SLAs hold; neither is tested in the data.", s["bullet"]))
     story.append(Paragraph("• <b>Experiment scope:</b> 8-week post-launch window; the free-delivery incentive was never withdrawn, so long-term habit formation is untested.", s["bullet"]))
     story.append(Paragraph("• <b>Cost scope:</b> Contribution margin excludes overhead, tech, marketing, and other costs not in cost_sheet.json.", s["bullet"]))

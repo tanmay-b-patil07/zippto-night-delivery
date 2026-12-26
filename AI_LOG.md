@@ -58,3 +58,11 @@ Chronological log of AI-assisted work, verification steps, and any issues encoun
   - First pass of `cfo_memo.pdf` showed literal backticks around ``cost_sheet.json`` / ``cost_rider_by_hour.csv`` and missing `₹` prefix on `45.87/order` → fixed.
   - First pass of `report.pdf` page 3 wrapped `₹1,010,681.00` inside `Pkg` column; widened `Pkg` and then `Period` so neither wraps awkwardly.
   - Cleaned up Week 1/2/8 p-values and `-0.0000` diff on `report.pdf` page 4 (`<0.0001`, `+0.0000`).
+
+## Final Fixes (2026-12-27)
+
+- Replaced `"end blanket free night delivery"` with `"end the free night delivery offer (given to the test group) and do not roll it out"` across memo, report, and `README.md`.
+- Updated Proposal 1 wording, added Mumbai (`~4.5%`) and Bengaluru (`~17%`) 3-store demand-loss tolerances, added the `₹7.15 lakh` loss-avoidance note, and changed `"Only combining"` to `"Of the scenarios tested, combining"`.
+- Fixed 7 minor pandas-vs-DuckDB rounding differences in `dashboard_data.py` so every store value matches `outputs/economics.json` and `reports/report.pdf` identically; added `test_store_values_match_between_report_and_dashboard()`.
+- Added City Day/Night and Hourly margin tables to `reports/report.pdf` (now 5 pages) and live Streamlit URL to both `README.md` and `report.pdf`.
+- Updated `reports/ai_note.md` (credited Claude for `PLAN.md` and initial SQL, logged 912 vs 896 and "blanket" outline mistakes, replaced SQL provenance line with "metrics come from SQL; statistics come from Python", removed environment issues).

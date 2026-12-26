@@ -569,3 +569,23 @@ def test_phase5_1_scenario_minus_20_store_and_rider():
     scen_cm = (base_ord * per_ord_var - scen_store) / base_ord
     # Confirm about +₹1.3 per order
     assert abs(scen_cm - 1.3) < 0.05
+
+
+def test_store_values_match_between_report_and_dashboard():
+    import json
+    import sys
+
+    sys.path.insert(0, str(PROJECT_ROOT))
+    import dashboard_data as dd
+
+    econ = json.loads((PROJECT_ROOT / "outputs" / "economics.json").read_text(encoding="utf-8"))
+    ec = dd.query_economics()
+    df = ec["store_df"]
+    for r in econ["stores"]:
+        row = df[df["store_id"] == r["store_id"]].iloc[0]
+        assert r["orders"] == row["orders"]
+        assert r["orders_per_store_night"] == row["orders_per_store_night"]
+        assert r["var_c_per_order"] == row["var_c_per_order"]
+        assert r["break_even_orders_per_store_night"] == row["break_even_per_night"]
+        assert r["total_margin"] == row["total_margin"]
+        assert r["cm_per_order"] == row["cm_per_order"]

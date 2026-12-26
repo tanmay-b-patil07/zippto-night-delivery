@@ -358,7 +358,7 @@ def query_economics(
     city_df["total_margin"] = city_df["var_c"] - city_df["store_cost"]
     city_df["cm_per_order"] = (city_df["total_margin"] / city_df["orders"]).round(2)
 
-    # Store-level night table
+    # Store-level night table (use DuckDB rounding & unrounded var_c/order to match economics.py)
     store_df = con.execute(
         f"""
         SELECT
@@ -375,26 +375,48 @@ def query_economics(
     ).fetchdf()
 
     if not store_df.empty:
-        sn_list = []
-        sc_list = []
+        rows_out = []
         for _, row in store_df.iterrows():
             n_sn_s, sc_s = _matching_store_nights_cost(
                 con, [row["city"]], [row["store_id"]], week_range
             )
-            sn_list.append(n_sn_s)
-            sc_list.append(float(row["alloc_store_cost"]) if uses_alloc else sc_s)
-        store_df["store_nights"] = sn_list
-        store_df["store_cost"] = sc_list
-        store_df["orders_per_store_night"] = store_df.apply(
-            lambda r: round(r["orders"] / r["store_nights"], 2) if r["store_nights"] > 0 else None,
-            axis=1,
-        )
-        store_df["var_c_per_order"] = (store_df["var_c"] / store_df["orders"]).round(2)
-        store_df["break_even_per_night"] = store_df["var_c_per_order"].apply(
-            lambda v: round(fixed_rate / v, 2) if v > 0 else None
-        )
-        store_df["total_margin"] = (store_df["var_c"] - store_df["store_cost"]).round(2)
-        store_df["cm_per_order"] = (store_df["total_margin"] / store_df["orders"]).round(2)
+            sc_use = float(row["alloc_store_cost"]) if uses_alloc else sc_s
+            orders_s = int(row["orders"])
+            var_c_s = float(row["var_c"])
+            rounded = con.execute(
+                """
+                SELECT
+                    round(? * 1.0 / nullif(?, 0), 2),
+                    round(? / nullif(?, 0), 2),
+                    round(? / nullif(? / nullif(?, 0), 0), 2),
+                    round(? - ?, 2),
+                    round((? - ?) / nullif(?, 0), 2)
+                """,
+                [
+                    orders_s, n_sn_s,
+                    var_c_s, orders_s,
+                    fixed_rate, var_c_s, orders_s,
+                    var_c_s, sc_use,
+                    var_c_s, sc_use, orders_s,
+                ],
+            ).fetchone()
+            rows_out.append(
+                {
+                    "store_id": row["store_id"],
+                    "city": row["city"],
+                    "store_nights": n_sn_s,
+                    "orders": orders_s,
+                    "var_c": var_c_s,
+                    "alloc_store_cost": float(row["alloc_store_cost"]),
+                    "store_cost": round(sc_use, 2),
+                    "orders_per_store_night": float(rounded[0]) if rounded[0] is not None else None,
+                    "var_c_per_order": float(rounded[1]) if rounded[1] is not None else None,
+                    "break_even_per_night": float(rounded[2]) if rounded[2] is not None else None,
+                    "total_margin": float(rounded[3]),
+                    "cm_per_order": float(rounded[4]) if rounded[4] is not None else None,
+                }
+            )
+        store_df = pd.DataFrame(rows_out)
 
     con.close()
     return {

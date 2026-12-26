@@ -1,12 +1,12 @@
 # Zippto Night Owl Analysis
 
 - **What it does:** Evaluates Zippto's 00:00–04:00 IST night delivery launch and free night delivery experiment to decide whether to continue, change, or stop the service.
-- **How it works:** DuckDB SQL (`sql/clean.sql`, `sql/questions.sql`) cleans the raw data once and exports derived parquet tables (`app_data/`) that power the unit economics, experiment, robustness checks, interactive Streamlit dashboard, and PDF reports.
-- **What comes next:** Run a 6-week, time-limited trial of consolidated night stores with blanket free delivery turned off and a pre-agreed break-even stop rule before scaling or shutting down any city.
+- **How it works:** DuckDB SQL (`sql/clean.sql`, `sql/questions.sql`) cleans the raw data once and exports derived parquet tables (`app_data/`) that power the unit economics, experiment, robustness checks, interactive Streamlit dashboard, and PDF reports. Metrics come from SQL; statistics come from Python.
+- **What comes next:** End the free night delivery offer (given to the test group) and do not roll it out; run a proposed 6-week, time-limited trial of consolidated night stores with a pre-agreed break-even stop rule before scaling or shutting down any city.
 
 ## Live Link
 
-- **Dashboard (Streamlit Community Cloud):** `<ADD_STREAMLIT_CLOUD_URL>` *(deploy `tanmay-b-patil07/zippto-night-delivery`, branch `main`, main file `app.py` via https://share.streamlit.io and paste the public URL here)*
+- **Dashboard (Streamlit Community Cloud):** https://zippto-night-delivery-8j9mrhc5kbtqfk5tywwq43.streamlit.app/
 - **Report:** [`reports/report.pdf`](reports/report.pdf)
 - **CFO Memo (1 page):** [`reports/cfo_memo.pdf`](reports/cfo_memo.pdf)
 - **AI Note:** [`reports/ai_note.md`](reports/ai_note.md)
@@ -34,7 +34,7 @@ uv pip install --python .venv\Scripts\python.exe -r requirements.txt
 .venv\Scripts\python.exe experiment.py
 .venv\Scripts\python.exe robustness.py
 
-# 4. Run all 26 verification gates (including Streamlit AppTest)
+# 4. Run all verification gates (including Streamlit AppTest)
 .venv\Scripts\python.exe -m pytest -v
 
 # 5. Launch the dashboard locally
@@ -49,4 +49,4 @@ uv pip install --python .venv\Scripts\python.exe -r requirements.txt
 - `dashboard_data.py`, `app.py` — 5-page Streamlit dashboard (`Overview`, `Economics`, `Customers`, `Experiment`, `Data Quality`)
 - `outputs/` — JSON, CSV, and Markdown outputs powering reports and tests
 - `reports/` — `report.pdf`, `cfo_memo.pdf`, and `ai_note.md`
-- `tests/test_numbers.py` — 26 automated gate tests
+- `tests/test_numbers.py` — automated gate tests
