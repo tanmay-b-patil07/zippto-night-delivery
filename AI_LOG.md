@@ -48,3 +48,13 @@ Chronological log of AI-assisted work, verification steps, and any issues encoun
 - **Bug found:** With default sidebar values, `dashboard_data._where_clauses()` compared `len(hours) < 24`, but `fact.parquet` only has 22 hours (no 04:00 or 05:00 orders), so default Economics wrongly triggered `allocated` mode.
 - **Fix:** Compare selected `hours` and `groups` against the distinct values actually available in `fact` / `assignment`. Added `_fmt_inr()` for `-₹` formatting, removed arrows/green badges from the Experiment p-value metric and zero scenario delta (`-0.00`), moved the weekly launch line to `x = 8.5` (between W8 and W9), and dropped `is_night` from the Refund Sensitivity table.
 - **Checks:** Added `test_phase5_1_apptest_defaults_and_reset()` (Streamlit `AppTest` verifying default grid mode, `32.75`, no allocation banner, and Reset restoring it) and `test_phase5_1_scenario_minus_20_store_and_rider()` (confirming about `+₹1.3` per order).
+
+## Phase 7 — Submission Documents (2026-12-27)
+
+- **Asked:** Generate `reports/report.pdf`, one-page `reports/cfo_memo.pdf`, `reports/ai_note.md`, and updated `README.md` using only numbers from `outputs/`; render both PDFs as PNGs and visually inspect for clipped text, broken `₹` symbols, and memo overflow; commit and push.
+- **Returned:** Installed and pinned `reportlab==5.2.0` and `pymupdf==2.3`. Created `generate_reports.py`, `reports/report.pdf` (4 pages), `reports/cfo_memo.pdf` (1 page), `reports/ai_note.md`, and updated `README.md`.
+- **Visual inspection fixes:**
+  - Embedded Windows Segoe UI TTF fonts so all `₹` symbols render cleanly (verified on every page).
+  - First pass of `cfo_memo.pdf` showed literal backticks around ``cost_sheet.json`` / ``cost_rider_by_hour.csv`` and missing `₹` prefix on `45.87/order` → fixed.
+  - First pass of `report.pdf` page 3 wrapped `₹1,010,681.00` inside `Pkg` column; widened `Pkg` and then `Period` so neither wraps awkwardly.
+  - Cleaned up Week 1/2/8 p-values and `-0.0000` diff on `report.pdf` page 4 (`<0.0001`, `+0.0000`).
